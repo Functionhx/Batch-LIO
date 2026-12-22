@@ -148,6 +148,23 @@ def measure(args, concurrent):
                 overcurrent_events={k: after[k]-v for k, v in before.items() if k in after})
 
 
+def identify_board(tree=Path('/proc/device-tree'), mounted=Path('/run/jetson')):
+    """Identify the module even when the carrier replaces the model string."""
+    for base in (tree, mounted):
+        model = base / 'model'
+        if not model.is_file():
+            continue
+        name = model.read_text().strip('\0\n')
+        path = base / 'compatible'
+        compatible = path.read_text().strip('\0\n').split('\0') if path.is_file() else []
+        # P3701 is the Jetson AGX Orin module. A carrier may omit 'Jetson'
+        # from the model even though the DT identifies the module and SoC.
+        if 'jetson' in name.lower() or ('nvidia,tegra234' in compatible and
+                any(c.startswith('nvidia,p3701-') for c in compatible)):
+            return name, compatible
+    raise ValueError('Expected a supported Jetson device tree')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dataset', choices=['hilti2021', 'hilti2022', 'tiers_ouster'])
@@ -163,14 +180,12 @@ def main():
     parser.add_argument('--trt-arg', action='append', default=[])
     parser.add_argument('--warmup', type=int, default=10)
     args = parser.parse_args()
-    model_file = Path('/proc/device-tree/model')
-    if not model_file.exists():
-        model_file = Path('/run/jetson/model')
-    if platform.machine() != 'aarch64' or not model_file.is_file():
+    if platform.machine() != 'aarch64':
         parser.error('Run this test on a Jetson with its device tree visible')
-    model = model_file.read_text().strip('\0\n')
-    if 'jetson' not in model.lower():
-        parser.error('Expected a Jetson device tree')
+    try:
+        model, compatible = identify_board()
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cuda_min_points is not None and (args.cuda_min_points < 1 or args.profile != 'cuda'):
         parser.error('Use a positive threshold with --profile cuda')
     if args.rounds < 1 or args.warmup < 1 or not args.engine.is_file():
@@ -179,7 +194,7 @@ def main():
         if not shutil.which(binary):
             parser.error(f'Missing executable {binary}')
     args.out.mkdir(parents=True, exist_ok=False)
-    result = dict(board=model, profile=args.profile, rounds=args.rounds,
+    result = dict(board=model, compatible=compatible, profile=args.profile, rounds=args.rounds,
                   engine=args.engine.name, cpu_arch=platform.machine(),
                   toolkit=subprocess.check_output(['nvcc', '--version'], text=True).strip())
     release = Path('/etc/nv_tegra_release')

@@ -14,6 +14,8 @@ docker build -f docker/jetson.Dockerfile -t batch-lio:jetson \
   --build-arg CUDA_ARCH="${CUDA_ARCH:?set the target CUDA architecture}" .
 ```
 
+On an industrial carrier whose model string omits Jetson, mount both device tree files. The runner checks the P3701 module identifier and Tegra234 SoC together.
+
 ## Measure the board
 
 Use a compatible perception engine built for the device. For the example, set `BAG` to the converted HILTI 2021 UZH run 2 directory, `TRUTH` to its timestamped IMU trajectory, and `ENGINE` to the TensorRT plan. Keep the device power mode and cooling setup fixed. The commands do not change either setting.
@@ -31,6 +33,7 @@ Run the same bag several times alone and with continuous TensorRT inference. The
 OUT="$(mktemp -d)"
 docker run --rm --runtime nvidia --network none \
   -v /proc/device-tree/model:/run/jetson/model:ro \
+  -v /proc/device-tree/compatible:/run/jetson/compatible:ro \
   -v "$(command -v tegrastats)":/usr/bin/tegrastats:ro \
   -v /etc/nv_tegra_release:/etc/nv_tegra_release:ro \
   -v "$BAG:/bag:ro" -v "$TRUTH:/truth.txt:ro" -v "$ENGINE:/engine.plan:ro" \

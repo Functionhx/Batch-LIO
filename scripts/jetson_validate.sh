@@ -3,7 +3,7 @@
 set -eo pipefail
 model=/proc/device-tree/model
 if [[ ! -r "$model" ]]; then model=/run/jetson/model; fi
-if [[ "$(uname -m)" != aarch64 ]] || ! grep -aiq jetson "$model"; then
+if [[ "$(uname -m)" != aarch64 ]] || [[ ! -r "$model" ]]; then
   echo "Jetson device tree required. Mount the device model at /run/jetson/model." >&2
   exit 2
 fi
@@ -13,7 +13,8 @@ if (( $# < 5 )); then
 fi
 out=$(realpath -m "$5")
 mkdir "$out"
-cd /ws
+cd "${BATCH_LIO_WS:-/ws}"
+PYTHONPATH=src/batch_lio/scripts python3 -c 'from jetson_soak import identify_board; print(identify_board())'
 nvcc --version > "$out/cuda.txt"
 cat "$model" > "$out/model.txt"
 if command -v nvpmodel >/dev/null; then nvpmodel -q > "$out/power-mode.txt" || echo "Power mode unavailable" >&2; fi
