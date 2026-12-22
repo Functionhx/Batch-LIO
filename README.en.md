@@ -131,7 +131,7 @@ ros2 run batch_lio batchlio_mapping --ros-args \
 
 [Release status](docs/ROADMAP.md) · [Roadmap #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU optimizations #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [Mapping and matching #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
-The main branch runs on CPU. The [CUDA prototype #6](https://github.com/Functionhx/Batch-LIO/issues/6) and [Jetson validation #8](https://github.com/Functionhx/Batch-LIO/issues/8) are tracked separately. The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
+CPU remains the default and the recommended path for small windows. See the [optional CUDA and sparse GICP experiments](docs/ACCELERATED.md) and the [Jetson validation plan](docs/JETSON.md). Board measurements are pending. The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
 
 ## Credits and license
 

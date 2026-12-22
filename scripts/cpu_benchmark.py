@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a CPU comparison on a converted bag in an isolated ROS 2 container."""
+"""Compare CPU and optional map backends on a converted bag in an isolated ROS 2 container."""
 import argparse
 import hashlib
 import json
@@ -31,6 +31,20 @@ PROFILES = {
     'representative': ['batch_dt:=0.001', 'map_backend:=representative_cpu',
                        'representative_prune_radius:=150.0', 'representative_prune_interval:=50'],
 }
+# Keep map settings identical across the ablations. Each profile changes
+# one strategy or dispatch threshold relative to the representative map.
+for label, value in {
+    'cached': 'representative_preexpand_neighborhoods:=true',
+    'density': 'representative_adaptive_density:=true',
+    'gate': 'adaptive_residual_threshold_enabled:=true',
+    'cauchy': 'robust_cauchy_scale:=0.2',
+    'sparse_gicp': 'sparse_gicp:=true',
+}.items():
+    PROFILES[label] = PROFILES['representative'] + [value]
+for label, threshold in [('cuda', 512), ('cuda_mixed', 16), ('cuda_forced', 1)]:
+    PROFILES[label] = [p.replace('representative_cpu', 'representative_cuda')
+                       for p in PROFILES['representative']] + [f'cuda_min_batch_points:={threshold}']
+
 # Unix timestamp of the first LiDAR scan in each specific cut.
 ORIGINS = {'hilti2021': 1630577757.399122953, 'hilti2022': 1649764528.063481092,
            'tiers_ouster': 1747409916.979967117}
@@ -137,6 +151,19 @@ def run(node, args, name, out):
                   rpe_1s_m=metrics['rpe_translation_m_1s']['rmse'],
                   **{key: float(fields[key]) for key in ('mean_ms','p50_ms','p95_ms','p99_ms')})
     result['lidar_to_odom_ms'] = [float(times[k]) for k in ('p50_ms', 'p95_ms', 'p99_ms')]
+    stats = next(line for line in text.splitlines() if '[batch-LIO map]' in line)
+    counters = {k: int(v) for k, v in re.findall(r'(\w+)=(\d+)(?=\s|$)', stats)}
+    result['map_counters'] = counters
+    if name.startswith('cuda'):
+        if not counters.get('gpu_active') or counters.get('gpu_fallbacks'):
+            raise RuntimeError(f'CUDA unavailable or fell back to CPU in {out}')
+        if counters['gpu_voxels'] != counters['cpu_voxels']:
+            raise RuntimeError(f'CPU and GPU map sizes differ in {out}')
+        if name != 'cuda' and not counters.get('gpu_batches'):
+            raise RuntimeError(f'No GPU measurements in {out}')
+    if name == 'sparse_gicp' and not counters.get('gicp_matches'):
+        raise RuntimeError(f'No GICP correspondences in {out}')
+    result['initialization'] = re.findall(r'IMU Initializing: ([\d.]+) %', text)
     print(json.dumps(result, allow_nan=False), flush=True)
     return result
 
@@ -148,11 +175,17 @@ def main():
     parser.add_argument('truth', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--rate', type=float, default=1)
+    parser.add_argument('--cuda-min-points', type=int,
+                        help='Override the threshold for the cuda profile on this device')
     parser.add_argument('--profiles', nargs='+', choices=PROFILES,
                         default=['point', 'batch', 'representative'])
     args = parser.parse_args()
     if not math.isfinite(args.rate) or args.rate <= 0 or not args.truth.is_file():
         parser.error('Provide a positive playback rate and a readable trajectory')
+    if args.cuda_min_points is not None:
+        if args.cuda_min_points < 1 or 'cuda' not in args.profiles:
+            parser.error('--cuda-min-points requires a positive value and the cuda profile')
+        PROFILES['cuda'][-1] = f'cuda_min_batch_points:={args.cuda_min_points}'
     args.output = args.output.resolve()
     report = dict(dataset=args.dataset, rate=args.rate, ros=os.environ['ROS_DISTRO'],
                   mapper_sha256=hashlib.sha256(MAPPER.read_bytes()).hexdigest(), runs=[])
@@ -173,6 +206,9 @@ def main():
     reference = timestamps(args.profiles[0])
     if any(timestamps(name) != reference for name in args.profiles[1:]):
         raise RuntimeError('Frame timestamps differ. Check playback before comparing speeds.')
+    if any(r['initialization'] != report['runs'][0]['initialization'] for r in report['runs']):
+        raise RuntimeError('Different IMU initialization in the comparison')
+    report['timestamps_sha256'] = hashlib.sha256('\n'.join(reference).encode()).hexdigest()
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
 
 

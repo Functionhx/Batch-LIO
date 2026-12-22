@@ -78,6 +78,9 @@ extern int    profiling_report_interval; // print every N frames
 
 // selectable measurement-map backend. original_cpu remains the default.
 extern std::string map_backend;
+extern int cuda_min_batch_points;
+extern bool sparse_gicp;
+extern double sparse_gicp_max_distance, sparse_gicp_sigma;
 extern float representative_map_resolution;
 extern int representative_max_points_per_voxel;
 extern int representative_map_capacity;

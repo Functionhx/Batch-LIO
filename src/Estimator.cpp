@@ -2,6 +2,10 @@
 #include "Estimator.h"
 #include "stage_profiler.h"   // measurement_build timing
 #include "ivox/adaptive_measurement.h"
+#include "batch_lio/sparse_gicp.h"
+#ifdef BATCH_LIO_ENABLE_CUDA
+#include "cuda/measurement_bridge.h"
+#endif
 #include "ivox/representative_ivox.h"
 
 #include <algorithm>
@@ -41,6 +45,8 @@ ActiveMapBackend active_map_backend = ActiveMapBackend::ORIGINAL_CPU;
 std::unique_ptr<batchlio::RepresentativeIvox> representative_cpu_map;
 std::vector<batchlio::Point3f> representative_insert_buffer;
 std::vector<double> measurement_robust_weights;
+std::vector<batchlio::SparseFactor, Eigen::aligned_allocator<batchlio::SparseFactor>> sparse_factors;
+std::uint64_t gicp_matches = 0;
 batchlio::AdaptiveResidualThreshold adaptive_residual_model;
 std::string map_backend_status = "original_cpu";
 std::atomic<std::uint64_t> preexpanded_verified_queries{0};
@@ -178,6 +184,7 @@ bool InitializeMeasurementMapBackend()
 	representative_cpu_map.reset();
 	preexpanded_verified_queries.store(0U, std::memory_order_relaxed);
 	preexpanded_query_mismatches.store(0U, std::memory_order_relaxed);
+	gicp_matches = 0;
 	representative_insert_batches = 0;
 	representative_prune_events = 0;
 	representative_pruned_voxels = 0;
@@ -199,7 +206,7 @@ bool InitializeMeasurementMapBackend()
 	{
 		return true;
 	}
-	if (map_backend != "representative_cpu")
+	if (map_backend != "representative_cpu" && map_backend != "representative_cuda")
 	{
 		map_backend_status = "invalid map_backend='" + map_backend + "'";
 		return false;
@@ -208,9 +215,17 @@ bool InitializeMeasurementMapBackend()
 	try
 	{
 		const batchlio::RepresentativeIvoxConfig config = MakeRepresentativeConfig();
-			representative_cpu_map.reset(new batchlio::RepresentativeIvox(config));
-			active_map_backend = ActiveMapBackend::REPRESENTATIVE_CPU;
-			map_backend_status = "representative_cpu";
+		representative_cpu_map.reset(new batchlio::RepresentativeIvox(config));
+		active_map_backend = ActiveMapBackend::REPRESENTATIVE_CPU;
+		map_backend_status = "representative_cpu";
+		if (map_backend == "representative_cuda")
+		{
+#ifdef BATCH_LIO_ENABLE_CUDA
+			if (batchlio::StartCudaMap(config)) map_backend_status = "representative_cuda";
+#else
+			std::cerr << "[Batch-LIO] CUDA not compiled. Using representative_cpu." << std::endl;
+#endif
+		}
 		return true;
 	}
 	catch (const std::exception& error)
@@ -225,10 +240,14 @@ bool InitializeMeasurementMapBackend()
 
 void ResetMeasurementMapBackend()
 {
+#ifdef BATCH_LIO_ENABLE_CUDA
+	batchlio::ResetCudaMap();
+#endif
 	if (representative_cpu_map != nullptr) representative_cpu_map->Reset();
 	adaptive_residual_model.Reset();
 	preexpanded_verified_queries.store(0U, std::memory_order_relaxed);
 	preexpanded_query_mismatches.store(0U, std::memory_order_relaxed);
+	gicp_matches = 0;
 	representative_insert_batches = 0;
 	representative_prune_events = 0;
 	representative_pruned_voxels = 0;
@@ -257,9 +276,10 @@ void AddPointsToMapBackends(const PointVector& points)
 		static_cast<std::uint64_t>(representative_prune_interval) == 0U;
 	const bool capacity_pressure = representative_cpu_map->NumVoxels() + points.size() >=
 		representative_cpu_map->config().capacity;
+	std::size_t removed = 0;
 	if (representative_prune_radius > 0.0 && (periodic_prune || capacity_pressure))
 	{
-		const std::size_t removed = representative_cpu_map->PruneOutsideRadius(
+		removed = representative_cpu_map->PruneOutsideRadius(
 			center, static_cast<float>(representative_prune_radius));
 		++representative_prune_events;
 		representative_pruned_voxels += static_cast<std::uint64_t>(removed);
@@ -272,7 +292,9 @@ void AddPointsToMapBackends(const PointVector& points)
 	}
 	representative_cpu_map->AddPoints(representative_insert_buffer.data(),
 									 representative_insert_buffer.size());
-
+#ifdef BATCH_LIO_ENABLE_CUDA
+	batchlio::SyncCudaMap(*representative_cpu_map, representative_insert_buffer, removed != 0);
+#endif
 }
 
 std::string MeasurementMapBackendDescription()
@@ -320,6 +342,10 @@ std::string MeasurementMapBackendDescription()
 std::string MeasurementMapBackendRuntimeStats()
 {
 	std::ostringstream description;
+	if (sparse_gicp) description << " gicp_matches=" << gicp_matches << " ";
+#ifdef BATCH_LIO_ENABLE_CUDA
+	if (map_backend == "representative_cuda") description << batchlio::CudaMapReport() << " ";
+#endif
 	description << "backend=" << map_backend_status
 					<< " original_voxels=" << (ivox_ ? ivox_->NumValidGrids() : 0U)
 					<< " original_points=" << (ivox_ ? ivox_->NumPoints() : 0U)
@@ -442,12 +468,46 @@ Eigen::Matrix<double, 30, 30> df_dx_output(state_output &s, const input_ikfom &i
 	return cov;
 }
 
+// Bound source support to 25 consecutive returns in this same time window.
+// Never read an unprocessed future window or a previous frame.
+static bool SparseMatch(int j, const PointVector& neighbors, const M3D& rotation)
+{
+	const int first = idx + 1;
+	const int index = first + j;
+	V3D source[25], target[NUM_MATCH_POINTS];
+	std::size_t count = 0;
+	for (int h = std::max(0, j-12); h < std::min(time_seq[k], j+13); ++h)
+	{
+		const auto& sample = pbody_list[first+h];
+		if ((sample - pbody_list[index]).squaredNorm() <= 1.5 * 1.5)
+			source[count++] = sample;
+	}
+	for (std::size_t i = 0; i < neighbors.size(); ++i)
+		target[i] = neighbors[i].getVector3fMap().cast<double>();
+	const V3D world = feats_down_world->points[index].getVector3fMap().cast<double>();
+	return batchlio::MakeSparseFactor(source, count, target, neighbors.size(), world,
+	                                  rotation, sparse_gicp_max_distance, sparse_gicp_sigma,
+	                                  sparse_factors[j]);
+}
+
 template <typename State>
 static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> &ekfom_data)
 {
 	batchlio::FrameAccumScope _hmodel_scope(profiling_enable, batchlio::g_frame_acc.measurement_build_ms);
+#ifdef BATCH_LIO_ENABLE_CUDA
+	if (map_backend == "representative_cuda" && batchlio::TryCudaMeasurement(
+			s.rot, s.pos, extrinsic_est_en ? M3D(s.offset_R_L_I) : Lidar_R_wrt_IMU,
+			extrinsic_est_en ? V3D(s.offset_T_L_I) : Lidar_T_wrt_IMU,
+			adaptive_residual_model, ekfom_data)) return;
+#endif
 	normvec->resize(time_seq[k]);
-	int effect_num_k = 0;
+	int effect_num_k = 0, sparse_count = 0;
+	M3D lidar_to_world;
+	if (sparse_gicp)
+	{
+		sparse_factors.resize(time_seq[k]);
+		lidar_to_world = M3D(s.rot) * (extrinsic_est_en ? M3D(s.offset_R_L_I) : Lidar_R_wrt_IMU);
+	}
 	double residual_squared_sum = 0.0;
 	int residual_sample_count = 0;
 	if (robust_cauchy_scale > 0.0) measurement_robust_weights.resize(time_seq[k]);
@@ -458,7 +518,7 @@ static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> 
 	// j-indexed slots (point_selected_surf, normvec, Nearest_Points, feats_down_world), so there
 	// are no cross-iteration write conflicts; pabcd is made loop-private (was shared above) and
 	// effect_num_k is reduced. The Jacobian-assembly pass below stays serial (sequential row m).
-	#pragma omp parallel for if(ShouldParallelizeMeasurement(time_seq[k])) schedule(dynamic) reduction(+:effect_num_k,residual_squared_sum,residual_sample_count)
+	#pragma omp parallel for if(ShouldParallelizeMeasurement(time_seq[k])) schedule(dynamic) reduction(+:effect_num_k,sparse_count,residual_squared_sum,residual_sample_count)
 	for (int j = 0; j < time_seq[k]; j++)
 	{
 		VF(4) pabcd;
@@ -469,8 +529,21 @@ static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> 
 		auto &points_near = Nearest_Points[idx+j+1];
 		QueryActiveCpuBackend(point_world_j, points_near);
 		point_selected_surf[idx+j+1] = false;
-		if (points_near.size() < NUM_MATCH_POINTS ||
-		    !esti_plane(pabcd, points_near, plane_thr)) continue;
+		if (points_near.size() < NUM_MATCH_POINTS)
+		{
+			if (!sparse_gicp || points_near.size() < 3 ||
+			    !SparseMatch(j, points_near, lidar_to_world)) continue;
+			const double distance = sparse_factors[j].innovation.norm();
+			if (!(pbody_list[idx+j+1].norm() > match_s * distance * distance) ||
+			    (adaptive_gate > 0.0 && distance > adaptive_gate)) continue;
+			if (robust_cauchy_scale > 0.0)
+				measurement_robust_weights[j] = batchlio::CauchyWeight(distance, robust_cauchy_scale);
+			point_selected_surf[idx+j+1] = 3;
+			++sparse_count;
+			effect_num_k += 3;
+			continue;
+		}
+		if (!esti_plane(pabcd, points_near, plane_thr)) continue;
 		const float pd2 = std::abs(pabcd(0) * point_world_j.x + pabcd(1) * point_world_j.y +
 		                           pabcd(2) * point_world_j.z + pabcd(3));
 		if (!(pbody_list[idx+j+1].norm() > match_s * pd2 * pd2)) continue;
@@ -518,11 +591,14 @@ static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> 
 	int m = 0;
 	for (int j = 0; j < time_seq[k]; j++)
 	{
-		// ekfom_data.converge = false;
-		if(point_selected_surf[idx+j+1])
+		// A plane contributes one scalar row and a sparse pair contributes three.
+		const int rows = point_selected_surf[idx+j+1];
+		for (int axis = 0; axis < rows; ++axis)
 		{
 			Eigen::Matrix<double, 1, 12> row;
-			V3D norm_vec(normvec->points[j].x, normvec->points[j].y, normvec->points[j].z);
+			V3D norm_vec;
+			if (rows == 3) norm_vec = sparse_factors[j].W.row(axis).transpose();
+			else norm_vec = V3D(normvec->points[j].x, normvec->points[j].y, normvec->points[j].z);
 			if (extrinsic_est_en)
 			{
 				V3D p_body = pbody_list[idx+j+1];
@@ -542,7 +618,8 @@ static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> 
 				V3D A(point_crossmat * C);
 				row << norm_vec(0), norm_vec(1), norm_vec(2), VEC_FROM_ARRAY(A), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0;
 			}
-			double residual = -norm_vec(0) * feats_down_world->points[idx+j+1].x -norm_vec(1) * feats_down_world->points[idx+j+1].y -norm_vec(2) * feats_down_world->points[idx+j+1].z-normvec->points[j].intensity;
+			double residual = rows == 3 ? sparse_factors[j].innovation(axis) :
+				-norm_vec(0) * feats_down_world->points[idx+j+1].x -norm_vec(1) * feats_down_world->points[idx+j+1].y -norm_vec(2) * feats_down_world->points[idx+j+1].z-normvec->points[j].intensity;
 			if (robust_cauchy_scale > 0.0)
 			{
 				const double square_root_weight = std::sqrt(measurement_robust_weights[j]);
@@ -563,6 +640,7 @@ static void BuildLidarMeasurement(State &s, esekfom::dyn_share_modified<double> 
 			m++;
 		}
 	}
+	gicp_matches += sparse_count;
 	effct_feat_num += effect_num_k;
 }
 

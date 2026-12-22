@@ -113,6 +113,9 @@ bool   profiling_enable = false;
 int    profiling_report_interval = 100;
 
 std::string map_backend = "original_cpu";
+int cuda_min_batch_points = 512;
+bool sparse_gicp = false;
+double sparse_gicp_max_distance = 0.3, sparse_gicp_sigma = 0.05;
 float representative_map_resolution = 0.5f;
 int representative_max_points_per_voxel = 4;
 int representative_map_capacity = 262144;
@@ -156,6 +159,10 @@ void readParameters(rclcpp::Node::SharedPtr nh)
   get_param<bool>(nh, "profiling_enable", profiling_enable, false);
   get_param<int>(nh, "profiling_report_interval", profiling_report_interval, 100);
   get_param<std::string>(nh, "map_backend", map_backend, "original_cpu");
+  get_param<bool>(nh, "sparse_gicp", sparse_gicp, false);
+  get_param<double>(nh, "sparse_gicp_max_distance", sparse_gicp_max_distance, 0.3);
+  get_param<double>(nh, "sparse_gicp_sigma", sparse_gicp_sigma, 0.05);
+  get_param<int>(nh, "cuda_min_batch_points", cuda_min_batch_points, 512);
   get_param<int>(nh, "representative_max_points_per_voxel", representative_max_points_per_voxel, 4);
   get_param<int>(nh, "representative_map_capacity", representative_map_capacity, 262144);
   get_param<int>(nh, "representative_nearby_type", representative_nearby_type, 18);
@@ -287,11 +294,15 @@ void readParameters(rclcpp::Node::SharedPtr nh)
   config.lidar_topic = lid_topic;
   config.imu_topic = imu_topic;
   config.map_backend = map_backend;
+  config.sparse_gicp = sparse_gicp;
+  config.cuda_min_batch_points = cuda_min_batch_points;
   config.gravity = gravity;
   config.gravity_init = gravity_init;
   config.extrinsic_translation = extrinT;
   config.extrinsic_rotation = extrinR;
   config.positive_values = {
+      {"sparse_gicp_sigma", sparse_gicp_sigma},
+      {"sparse_gicp_max_distance", sparse_gicp_max_distance},
       {"mapping.satu_acc", satu_acc},
       {"mapping.satu_gyro", satu_gyro},
       {"mapping.acc_norm", acc_norm},

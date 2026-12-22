@@ -19,6 +19,7 @@ struct RuntimeConfig {
     int scan_rate = 10;
     int timestamp_unit = 1;
     int lidar_type = 1;
+    int cuda_min_batch_points = 512;
     int batch_omp_min_points = 8;
     int profiling_report_interval = 100;
     int ivox_nearby_type = 18;
@@ -34,6 +35,7 @@ struct RuntimeConfig {
     int lidar_qos_depth = 32;
     int imu_qos_depth = 512;
 
+    bool sparse_gicp = false;
     bool con_frame = false;
     bool cut_frame = false;
     bool sensor_qos_reliable = false;
@@ -252,10 +254,19 @@ inline void ValidateRuntimeConfig(const RuntimeConfig& config) {
     if (config.lidar_topic.empty() || config.imu_topic.empty()) {
         throw std::invalid_argument("common LiDAR and IMU topics must not be empty");
     }
+    if (config.sparse_gicp && config.map_backend == "representative_cuda") {
+        throw std::invalid_argument("sparse_gicp requires a CPU map");
+    }
+    if (config.cuda_min_batch_points < 1) {
+        throw std::invalid_argument("cuda_min_batch_points must be positive");
+    }
+    if (config.map_backend == "representative_cuda" && config.representative_adaptive_density) {
+        throw std::invalid_argument("adaptive density requires representative_cpu");
+    }
     if (config.map_backend != "original" && config.map_backend != "original_cpu" &&
-        config.map_backend != "representative_cpu") {
+        config.map_backend != "representative_cpu" && config.map_backend != "representative_cuda") {
         throw std::invalid_argument(
-            "map_backend must be original_cpu or representative_cpu");
+            "map_backend must be original_cpu, representative_cpu or representative_cuda");
     }
 
     ValidateNonzeroVector("mapping.gravity", config.gravity);

@@ -262,6 +262,14 @@ public:
         return removed;
     }
 
+    void CopyPoints(std::vector<Point3f>& destination) const {
+        destination.clear();
+        for (const auto& entry : voxels_) {
+            const auto& points = entry.second.points;
+            destination.insert(destination.end(), points.begin(), points.end());
+        }
+    }
+
     std::size_t NumVoxels() const { return voxels_.size(); }
     std::size_t RejectedInsertions() const { return rejected_insertions_; }
     std::size_t EvictedVoxels() const { return evicted_voxels_; }
