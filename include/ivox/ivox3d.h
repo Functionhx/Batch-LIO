@@ -55,6 +55,7 @@ class IVox {
     };
 
     struct Options {
+        bool reuse_candidates_ = true;
         float resolution_ = 0.2;                        // ivox resolution
         float inv_resolution_ = 10.0;                   // inverse resolution
         NearbyType nearby_type_ = NearbyType::NEARBY6;  // nearby range
@@ -134,7 +135,9 @@ bool IVox<dim, node_type, PointType>::GetClosestPoint(const PointType& pt, Point
     if (!PositionToGrid(ToEigen<float, dim>(pt), options_.inv_resolution_, key)) {
         return false;
     }
-    static thread_local std::vector<DistPoint> candidates;
+    static thread_local std::vector<DistPoint> workspace;
+    std::vector<DistPoint> local;
+    auto& candidates = options_.reuse_candidates_ ? workspace : local;
     candidates.clear();
     if (candidates.capacity() < nearby_grids_.size()) {
         candidates.reserve(nearby_grids_.size());
@@ -166,7 +169,9 @@ bool IVox<dim, node_type, PointType>::GetClosestPoint(const PointType& pt, Point
     closest_pt.clear();
     if (max_num <= 0 || !(max_range > 0.0) || !std::isfinite(max_range) ||
         !std::isfinite(pt.x) || !std::isfinite(pt.y) || !std::isfinite(pt.z)) return false;
-    static thread_local std::vector<DistPoint> candidates;
+    static thread_local std::vector<DistPoint> workspace;
+    std::vector<DistPoint> local;
+    auto& candidates = options_.reuse_candidates_ ? workspace : local;
     candidates.clear();
     const std::size_t expected = static_cast<std::size_t>(max_num) * nearby_grids_.size();
     if (candidates.capacity() < expected) candidates.reserve(expected);

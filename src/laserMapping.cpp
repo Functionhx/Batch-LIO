@@ -289,6 +289,10 @@ void publish_odometry(const rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPt
     set_posestamp(odomAftMapped.pose.pose);
 
     pubOdomAftMapped->publish(odomAftMapped);
+    if (profiling_enable && !publish_odometry_without_downsample)
+    {
+        batchlio::g_profiler.add("lidar_to_odom", (omp_get_wtime() - Measures.callback_start) * 1e3);
+    }
 
     geometry_msgs::msg::TransformStamped trans;
     trans.header.stamp = odomAftMapped.header.stamp;
@@ -341,6 +345,7 @@ int main(int argc, char** argv)
         return 2;
     }
     tf_broadcaster = std::make_shared<tf2_ros::TransformBroadcaster>(nh);
+    const bool event_driven = nh->declare_parameter<bool>("event_driven", true);
     // Keep OpenMP controllable on shared/embedded CPUs. The former hard-coded
     // 16-thread team reduced latency but inflated total CPU for ~8-point batches.
     const int runtime_omp_limit = std::max(1, omp_get_max_threads());
@@ -490,7 +495,10 @@ int main(int argc, char** argv)
             // Block briefly for sensor work instead of polling at 500 Hz while
             // idle. A ready callback wakes the executor immediately; the
             // timeout only guarantees prompt shutdown on a quiet system.
-            executor.spin_once(std::chrono::milliseconds(2));
+            if (event_driven)
+                executor.spin_once(std::chrono::milliseconds(2));
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }
         {

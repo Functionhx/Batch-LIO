@@ -243,6 +243,7 @@ void readParameters(rclcpp::Node::SharedPtr nh)
   get_param<double>(nh, "mapping.lidar_time_inte", lidar_time_inte, 0.1);
 
   get_param<float>(nh, "mapping.ivox_grid_resolution", ivox_options_.resolution_, 0.2);
+  get_param<bool>(nh, "mapping.ivox_reuse_candidates", ivox_options_.reuse_candidates_, true);
   get_param<int>(nh, "mapping.ivox_capacity", ivox_capacity, 1000000);
   get_param<float>(nh, "mapping.representative_map_resolution", representative_map_resolution, 0.5f);
   get_param<int>(nh, "ivox_nearby_type", ivox_nearby_type, 18);

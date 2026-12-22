@@ -1,0 +1,69 @@
+/**:
+  ros__parameters:
+    # Fixed benchmark controls. Profile overrides are in scripts/cpu_benchmark.py.
+    batch_dt: 0.0
+    batch_omp: false
+    batch_omp_threads: 2
+    batch_omp_min_points: 8
+    batch_deskew: true
+    profiling_enable: true
+    profiling_report_interval: 100
+    runtime_pos_log_enable: true
+    map_backend: original_cpu
+
+    common:
+      lid_topic: /livox/lidar
+      imu_topic: /alphasense/imu
+      lidar_qos_depth: 32
+      imu_qos_depth: 512
+      sensor_qos_reliable: true
+      con_frame: false
+      con_frame_num: 1
+      cut_frame: false
+      cut_frame_time_interval: 0.1
+      time_diff_lidar_to_imu: 0.0
+
+    preprocess:
+      lidar_type: 1
+      scan_line: 6
+      scan_rate: 10
+      timestamp_unit: 1
+      blind: 0.5
+
+    mapping:
+      imu_en: true
+      extrinsic_est_en: false
+      imu_time_inte: 0.005
+      lidar_time_inte: 0.1
+      satu_acc: 30.0
+      satu_gyro: 35.0
+      acc_norm: 9.81
+      lidar_meas_cov: 0.01
+      acc_cov_output: 500.0
+      gyr_cov_output: 1000.0
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      imu_meas_acc_cov: 0.1
+      imu_meas_omg_cov: 0.1
+      gyr_cov_input: 0.01
+      acc_cov_input: 0.1
+      plane_thr: 0.1
+      match_s: 81.0
+      ivox_grid_resolution: 2.0
+      gravity: [0.0, 0.0, -9.81]
+      gravity_init: [0.0, 0.0, -9.81]
+      # Official HILTI 2021 livox_frame -> Bosch IMU calibration.
+      extrinsic_T: [-0.003050707071, -0.021993853932, 0.150764152294]
+      extrinsic_R: [0.999830032291, 0.017023225564, -0.007079288186,
+                    0.017141659752, -0.999708202565, 0.017019789238,
+                    -0.006787490756, -0.017138247173, -0.999830090792]
+
+    odometry:
+      publish_odometry_without_downsample: false
+    publish:
+      path_en: false
+      scan_publish_en: false
+      scan_bodyframe_pub_en: false
+    pcd_save:
+      pcd_save_en: false
+      interval: -1

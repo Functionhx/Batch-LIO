@@ -5,8 +5,6 @@
 extern double timediff_imu_wrt_lidar;
 extern int scan_count;
 extern int frame_ct;
-extern std::deque<PointCloudXYZI::Ptr>  lidar_buffer;
-extern std::deque<double>               time_buffer;
 extern std::deque<sensor_msgs::msg::Imu::SharedPtr> imu_deque;
 extern bool lidar_pushed;
 extern bool flg_reset;

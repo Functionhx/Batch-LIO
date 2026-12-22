@@ -1,0 +1,34 @@
+# Lossless local rosbag2 playback for repeatable benchmarks.  The converted
+# bags retain sensor-style BEST_EFFORT metadata for hardware compatibility,
+# but multi-megabyte PointCloud2 samples can then be dropped nondeterministically
+# by DDS.  Benchmark configs request RELIABLE subscriptions and this file makes
+# the matching rosbag2 publishers reliable as well.
+/livox/lidar:
+  history: keep_last
+  depth: 32
+  reliability: reliable
+  durability: volatile
+
+/alphasense/imu:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/hesai/pandar:
+  history: keep_last
+  depth: 32
+  reliability: reliable
+  durability: volatile
+
+/ouster/points:
+  history: keep_last
+  depth: 32
+  reliability: reliable
+  durability: volatile
+
+/ouster/imu:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile

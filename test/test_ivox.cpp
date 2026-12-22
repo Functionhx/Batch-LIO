@@ -81,3 +81,20 @@ TEST(Ivox, InvalidInputsFailSafely) {
 }
 
 }  // namespace
+
+TEST(IvoxWorkspace, BothAllocationModesReturnTheSamePoints) {
+    TestIvox::Options options;
+    TestIvox reused(options);
+    options.reuse_candidates_ = false;
+    TestIvox local(options);
+    TestIvox::PointVector points{Point(.11f, 0, 0), Point(.21f, 0, 0), Point(.31f, 0, 0)};
+    reused.AddPoints(points);
+    local.AddPoints(points);
+    TestIvox::PointVector a, b;
+    for (const float x : {.2f, 8.f, .19f}) {
+        const auto q = Point(x, 0, 0);
+        EXPECT_EQ(reused.GetClosestPoint(q, a, 2, 5.), local.GetClosestPoint(q, b, 2, 5.));
+        ASSERT_EQ(a.size(), b.size());
+        for (size_t i = 0; i < a.size(); ++i) EXPECT_EQ(a[i].x, b[i].x);
+    }
+}

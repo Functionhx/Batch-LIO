@@ -12,17 +12,23 @@ PointCloudXYZI::Ptr  ptr_con(new PointCloudXYZI());
 int scan_count = 0;
 int frame_ct = 0;
 bool lidar_pushed = false;
-std::deque<PointCloudXYZI::Ptr>  lidar_buffer;
-std::deque<double>               time_buffer;
 std::deque<sensor_msgs::msg::Imu::SharedPtr> imu_deque;
 
 namespace {
+
+struct PendingScan {
+    PointCloudXYZI::Ptr cloud;
+    double timestamp;
+    double callback_start;
+};
+std::deque<PendingScan> lidar_buffer;
+double combined_start = 0.0;
 
 constexpr double kTimeRollbackResetThresholdSeconds = 0.5;
 
 void ResetSensorBuffersForTimeRollback() {
     lidar_buffer.clear();
-    time_buffer.clear();
+    combined_start = 0.0;
     imu_deque.clear();
     Measures.imu.clear();
     ptr_con->clear();
@@ -34,15 +40,17 @@ void ResetSensorBuffersForTimeRollback() {
     flg_reset = true;
 }
 
-void EnqueueProcessedCloud(const PointCloudXYZI::Ptr& cloud, double timestamp) {
+void EnqueueProcessedCloud(const PointCloudXYZI::Ptr& cloud, double timestamp, double start) {
     if (!cloud || cloud->empty()) return;
     if (!con_frame) {
-        lidar_buffer.emplace_back(cloud);
-        time_buffer.emplace_back(timestamp);
+        lidar_buffer.push_back({cloud, timestamp, start});
         return;
     }
 
-    if (frame_ct == 0) time_con = timestamp;
+    if (frame_ct == 0) {
+        time_con = timestamp;
+        combined_start = start;
+    }
     ptr_con->reserve(ptr_con->size() + cloud->size());
     for (const PointType& input : cloud->points) {
         PointType point = input;
@@ -53,8 +61,7 @@ void EnqueueProcessedCloud(const PointCloudXYZI::Ptr& cloud, double timestamp) {
     if (frame_ct >= con_frame_num) {
         PointCloudXYZI::Ptr combined(new PointCloudXYZI());
         combined->swap(*ptr_con);
-        lidar_buffer.emplace_back(std::move(combined));
-        time_buffer.emplace_back(time_con);
+        lidar_buffer.push_back({std::move(combined), time_con, combined_start});
         frame_ct = 0;
     }
 }
@@ -73,6 +80,7 @@ double MaximumPointOffsetMs(const PointCloudXYZI& cloud) {
 
 void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg) 
 {
+    const double start = profiling_enable ? omp_get_wtime() : 0.0;
     scan_count ++;
     const double timestamp = stamp_to_sec(msg->header.stamp);
     if (timestamp < last_timestamp_lidar)
@@ -94,9 +102,8 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
         deque<double> timestamp_lidar;
         p_pre->process_cut_frame_pcl2(msg, ptr, timestamp_lidar, cut_frame_num, scan_count);
         while (!ptr.empty() && !timestamp_lidar.empty()) {
-            lidar_buffer.push_back(ptr.front());
+            lidar_buffer.push_back({ptr.front(), timestamp_lidar.front() / 1000., start});
             ptr.pop_front();
-            time_buffer.push_back(timestamp_lidar.front() / double(1000));//unit:s
             timestamp_lidar.pop_front();
         }
     }
@@ -104,12 +111,13 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
     {
         PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
         p_pre->process(msg, ptr);
-        EnqueueProcessedCloud(ptr, timestamp);
+        EnqueueProcessedCloud(ptr, timestamp, start);
     }
 }
 
 void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg) 
 {
+    const double start = profiling_enable ? omp_get_wtime() : 0.0;
     scan_count ++;
     const double timestamp = stamp_to_sec(msg->header.stamp);
     if (timestamp < last_timestamp_lidar)
@@ -132,9 +140,8 @@ void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg)
         p_pre->process_cut_frame_livox(msg, ptr, timestamp_lidar, cut_frame_num, scan_count);
 
         while (!ptr.empty() && !timestamp_lidar.empty()) {
-            lidar_buffer.push_back(ptr.front());
+            lidar_buffer.push_back({ptr.front(), timestamp_lidar.front() / 1000., start});
             ptr.pop_front();
-            time_buffer.push_back(timestamp_lidar.front() / double(1000));//unit:s
             timestamp_lidar.pop_front();
         }
     }
@@ -142,7 +149,7 @@ void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg)
     {
         PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
         p_pre->process(msg, ptr);
-        EnqueueProcessedCloud(ptr, timestamp);
+        EnqueueProcessedCloud(ptr, timestamp, start);
     }
 }
 
@@ -196,8 +203,9 @@ bool sync_packages(MeasureGroup &meas)
         {
             if (!lidar_pushed)
             {
-                meas.lidar = lidar_buffer.front();
-                meas.lidar_beg_time = time_buffer.front();
+                meas.lidar = lidar_buffer.front().cloud;
+                meas.lidar_beg_time = lidar_buffer.front().timestamp;
+                meas.callback_start = lidar_buffer.front().callback_start;
                 meas.imu.clear();
                 lose_lid = false;
                 if(meas.lidar->points.size() < 1) 
@@ -215,7 +223,6 @@ bool sync_packages(MeasureGroup &meas)
                 lidar_pushed = true;
             }
             
-            time_buffer.pop_front();
             lidar_buffer.pop_front();
             lidar_pushed = false;
             if (!lose_lid)
@@ -238,8 +245,9 @@ bool sync_packages(MeasureGroup &meas)
     if(!lidar_pushed)
     {
         lose_lid = false;
-        meas.lidar = lidar_buffer.front();
-        meas.lidar_beg_time = time_buffer.front();
+        meas.lidar = lidar_buffer.front().cloud;
+        meas.lidar_beg_time = lidar_buffer.front().timestamp;
+        meas.callback_start = lidar_buffer.front().callback_start;
         // MeasureGroup is reused globally. Keeping old IMU pointers here made
         // initialization reprocess every earlier sample and grow without bound.
         meas.imu.clear();
@@ -248,7 +256,6 @@ bool sync_packages(MeasureGroup &meas)
             cout << "lose lidar" << endl;
             lose_lid = true;
             // lidar_buffer.pop_front();
-            // time_buffer.pop_front();
             // return false;
         }
         else
@@ -309,7 +316,6 @@ bool sync_packages(MeasureGroup &meas)
     }
 
     lidar_buffer.pop_front();
-    time_buffer.pop_front();
     lidar_pushed = false;
     return true;
     }
