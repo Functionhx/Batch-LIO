@@ -34,6 +34,18 @@ class Telemetry(unittest.TestCase):
         self.assertNotIn('cpu1_MHz', data)
         self.assertEqual(data['cpu2_MHz']['max'], 1020)
 
+    def test_orin_reports_separate_rails_without_gpu_clock(self):
+        data = telemetry(
+            'RAM 3812/62843MB CPU [94%@2201,5%@2201] GR3D_FREQ 0% '
+            'cpu@44.187C gpu@38.062C tj@44.312C VDD_GPU_SOC 5221mW/5221mW '
+            'VDD_CPU_CV 7956mW/7956mW VIN_SYS_5V0 6420mW/6420mW '
+            'VDDQ_VDD2_1V8AO 1203mW/1203mW')
+        self.assertEqual(data['tj_C']['max'], 44.312)
+        self.assertEqual(data['VDD_GPU_SOC_mW']['mean'], 5221)
+        self.assertEqual(data['VIN_SYS_5V0_mW']['min'], 6420)
+        self.assertNotIn('VDD_IN_mW', data)
+        self.assertNotIn('gpu0_MHz', data)
+
     def test_missing_fields_are_unknown(self):
         self.assertEqual(telemetry('unavailable'), {})
         self.assertEqual(set(telemetry('GR3D_FREQ 12%')), {'gpu_pct'})
