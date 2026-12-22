@@ -54,7 +54,7 @@ def counters():
     return samples
 
 
-def sample_cooling(done, observations):
+def sample_cooling(done, observations, clocks):
     # Only record exposed CPU/GPU thermal cooling devices. A missing device
     # means there is no direct evidence, not zero throttling.
     devices = {}
@@ -65,7 +65,19 @@ def sample_cooling(done, observations):
                 devices[path] = path.name + ':' + kind
         except OSError:
             pass
+    # Some JetPack releases show GPU utilization without the clock in tegrastats.
+    gpu_clocks = list(Path('/sys/class/devfreq').glob('*gpu*/cur_freq'))
     while not done.is_set():
+        for path in gpu_clocks:
+            try:
+                frequency = int(path.read_text()) / 1e6
+            except (OSError, ValueError):
+                continue
+            entry = clocks.setdefault(path.parent.name, {'samples': 0, 'min': frequency,
+                                                        'max': frequency})
+            entry['samples'] += 1
+            entry['min'] = min(entry['min'], frequency)
+            entry['max'] = max(entry['max'], frequency)
         for path, label in devices.items():
             try:
                 state = int((path / 'cur_state').read_text())
@@ -93,13 +105,9 @@ def measure(args, concurrent):
     folder = args.out / ('tensorrt' if concurrent else 'solo')
     folder.mkdir()
     raw = folder / 'tegrastats.log'
-    before = counters()
-    monitor = subprocess.Popen(['tegrastats', '--interval', '1000', '--logfile', str(raw)])
-    cooling = {}
+    monitor = sampler = load = None
+    cooling, clocks = {}, {}
     done = threading.Event()
-    sampler = threading.Thread(target=sample_cooling, args=(done, cooling), daemon=True)
-    sampler.start()
-    load = None
     runs = []
     try:
         with (folder / 'trtexec.log').open('w') as output:
@@ -117,6 +125,11 @@ def measure(args, concurrent):
                         break
                     time.sleep(.5)
                 time.sleep(args.warmup)
+            # Compare identical intervals, excluding engine loading and warmup.
+            before = counters()
+            monitor = subprocess.Popen(['tegrastats', '--interval', '1000', '--logfile', str(raw)])
+            sampler = threading.Thread(target=sample_cooling, args=(done, cooling, clocks), daemon=True)
+            sampler.start()
             started = time.monotonic()
             for index in range(args.rounds):
                 if monitor.poll() is not None or (load and load.poll() is not None):
@@ -137,7 +150,8 @@ def measure(args, concurrent):
             seconds = time.monotonic() - started
     finally:
         done.set()
-        sampler.join(timeout=3)
+        if sampler is not None:
+            sampler.join(timeout=3)
         stop(load)
         stop(monitor)
     values = telemetry(raw.read_text())
@@ -145,7 +159,25 @@ def measure(args, concurrent):
         raise RuntimeError('Missing board telemetry. Check access to sensors in the container.')
     after = counters()
     return dict(elapsed_s=seconds, telemetry=values, reports=runs, cooling=cooling,
+                gpu_clocks_mhz=clocks,
                 overcurrent_events={k: after[k]-v for k, v in before.items() if k in after})
+
+
+def identify_board(tree=Path('/proc/device-tree'), mounted=Path('/run/jetson')):
+    """Identify the module even when the carrier replaces the model string."""
+    for base in (tree, mounted):
+        model = base / 'model'
+        if not model.is_file():
+            continue
+        name = model.read_text().strip('\0\n')
+        path = base / 'compatible'
+        compatible = path.read_text().strip('\0\n').split('\0') if path.is_file() else []
+        # P3701 is the Jetson AGX Orin module. A carrier may omit 'Jetson'
+        # from the model even though the DT identifies the module and SoC.
+        if 'jetson' in name.lower() or ('nvidia,tegra234' in compatible and
+                any(c.startswith('nvidia,p3701-') for c in compatible)):
+            return name, compatible
+    raise ValueError('Expected a supported Jetson device tree')
 
 
 def main():
@@ -163,14 +195,12 @@ def main():
     parser.add_argument('--trt-arg', action='append', default=[])
     parser.add_argument('--warmup', type=int, default=10)
     args = parser.parse_args()
-    model_file = Path('/proc/device-tree/model')
-    if not model_file.exists():
-        model_file = Path('/run/jetson/model')
-    if platform.machine() != 'aarch64' or not model_file.is_file():
+    if platform.machine() != 'aarch64':
         parser.error('Run this test on a Jetson with its device tree visible')
-    model = model_file.read_text().strip('\0\n')
-    if 'jetson' not in model.lower():
-        parser.error('Expected a Jetson device tree')
+    try:
+        model, compatible = identify_board()
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cuda_min_points is not None and (args.cuda_min_points < 1 or args.profile != 'cuda'):
         parser.error('Use a positive threshold with --profile cuda')
     if args.rounds < 1 or args.warmup < 1 or not args.engine.is_file():
@@ -179,7 +209,7 @@ def main():
         if not shutil.which(binary):
             parser.error(f'Missing executable {binary}')
     args.out.mkdir(parents=True, exist_ok=False)
-    result = dict(board=model, profile=args.profile, rounds=args.rounds,
+    result = dict(board=model, compatible=compatible, profile=args.profile, rounds=args.rounds,
                   engine=args.engine.name, cpu_arch=platform.machine(),
                   toolkit=subprocess.check_output(['nvcc', '--version'], text=True).strip())
     release = Path('/etc/nv_tegra_release')
@@ -188,6 +218,9 @@ def main():
     for label, concurrent in [('solo', False), ('tensorrt', True)]:
         result[label] = measure(args, concurrent)
     reports = result['solo']['reports'] + result['tensorrt']['reports']
+    if any(r['runs'][0]['initialization'] != reports[0]['runs'][0]['initialization']
+           for r in reports[1:]):
+        raise RuntimeError('Different IMU initialization across replays')
     if len({r['timestamps_sha256'] for r in reports}) != 1:
         raise RuntimeError('Different trajectory timestamps across replays')
     for label in ('solo', 'tensorrt'):

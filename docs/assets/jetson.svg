@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 402" width="1120" height="402" font-family="Inter,Segoe UI,Arial,sans-serif" role="img">
+<title>Jetson · LiDAR odometry with and without TensorRT inference</title>
+<rect width="1120" height="402" rx="18" fill="#081426"/>
+<text x="40" y="55" font-size="34" fill="#e7f0fa" font-weight="700" text-anchor="start">Jetson AGX Orin</text>
+<text x="40" y="91" font-size="20" fill="#a5bcd7" font-weight="500" text-anchor="start">HILTI 2021   /   CPU odometry   /   1× replay</text>
+<text x="634" y="56" font-size="25" fill="#e7f0fa" font-weight="700" text-anchor="start">GPU + SoC rail power</text>
+<text x="1074" y="56" font-size="20" fill="#a5bcd7" font-weight="500" text-anchor="end">watts</text>
+<path d="M634 109H1074" stroke="#26405f" stroke-width="1.5"/>
+<text x="622" y="115" font-size="17" fill="#acc3dc" font-weight="500" text-anchor="end">35</text>
+<path d="M634 212H1074" stroke="#26405f" stroke-width="1.5"/>
+<text x="622" y="218" font-size="17" fill="#acc3dc" font-weight="500" text-anchor="end">17.5</text>
+<path d="M634 315H1074" stroke="#26405f" stroke-width="1.5"/>
+<text x="622" y="321" font-size="17" fill="#acc3dc" font-weight="500" text-anchor="end">0</text>
+<text x="40" y="202" font-size="20" fill="#a5bcd7" font-weight="500" text-anchor="start">P95 odometry</text>
+<text x="40" y="259" font-size="20" fill="#a5bcd7" font-weight="500" text-anchor="start">Mean rail power</text>
+<text x="40" y="316" font-size="20" fill="#a5bcd7" font-weight="500" text-anchor="start">Peak TJ</text>
+<text x="290" y="148" font-size="20" fill="#63edd2" font-weight="700" text-anchor="middle">LIO alone</text>
+<text x="290" y="202" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">28.0 ms</text>
+<text x="290" y="259" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">5.0 W</text>
+<text x="290" y="316" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">46.8 °C</text>
+<polyline points="634.0,282.8 638.7,285.7 643.5,285.7 648.2,285.7 652.9,285.7 657.7,285.7 662.4,285.7 667.1,285.7 671.8,285.7 676.6,285.7 681.3,285.7 686.0,285.7 690.8,285.7 695.5,285.7 700.2,285.7 705.0,285.7 709.7,285.7 714.4,285.7 719.2,285.7 723.9,285.7 728.6,285.7 733.4,285.7 738.1,285.7 742.8,285.7 747.5,285.7 752.3,285.7 757.0,285.7 761.7,285.7 766.5,285.7 771.2,285.7 775.9,285.7 780.7,285.7 785.4,285.7 790.1,285.7 794.9,285.7 799.6,285.7 804.3,285.7 809.1,285.7 813.8,285.7 818.5,285.7 823.2,285.7 828.0,285.7 832.7,285.7 837.4,285.7 842.2,285.7 846.9,285.7 851.6,285.7 856.4,285.7 861.1,285.7 865.8,285.7 870.6,285.7 875.3,285.7 880.0,285.7 884.8,285.7 889.5,285.7 894.2,285.7 898.9,285.7 903.7,285.7 908.4,285.7 913.1,285.7 917.9,285.7 922.6,285.7 927.3,285.7 932.1,285.7 936.8,285.7 941.5,285.7 946.3,285.7 951.0,285.7 955.7,285.7 960.5,285.7 965.2,285.7 969.9,285.7 974.6,285.7 979.4,285.7 984.1,285.7 988.8,285.7 993.6,285.7 998.3,285.7 1003.0,285.7 1007.8,285.7 1012.5,285.7 1017.2,285.7 1022.0,285.7 1026.7,285.7 1031.4,285.7 1036.2,285.7 1040.9,285.7 1045.6,285.7 1050.3,285.7 1055.1,285.7 1059.8,285.7 1064.5,285.7 1069.3,285.7 1074.0,285.7" fill="none" stroke="#63edd2" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="467" y="148" font-size="20" fill="#ffb36b" font-weight="700" text-anchor="middle">LIO + TensorRT</text>
+<text x="467" y="202" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">28.4 ms</text>
+<text x="467" y="259" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">31.2 W</text>
+<text x="467" y="316" font-size="27" fill="#e7f0fa" font-weight="700" text-anchor="middle">49.2 °C</text>
+<polyline points="634.0,132.3 638.7,130.8 643.5,130.8 648.2,132.3 652.9,132.3 657.7,130.8 662.4,130.8 667.1,132.3 671.8,130.8 676.6,132.3 681.3,130.8 686.0,132.3 690.8,132.3 695.5,132.3 700.2,130.8 705.0,130.8 709.7,130.8 714.4,132.3 719.2,130.8 723.9,130.8 728.6,132.3 733.4,132.3 738.1,130.8 742.8,130.8 747.5,130.8 752.3,132.3 757.0,133.8 761.7,132.3 766.5,130.8 771.2,130.8 775.9,130.8 780.7,130.8 785.4,130.8 790.1,132.3 794.9,132.3 799.6,132.3 804.3,130.8 809.1,130.8 813.8,130.8 818.5,130.8 823.2,132.3 828.0,132.3 832.7,130.8 837.4,130.8 842.2,130.8 846.9,130.8 851.6,130.8 856.4,132.3 861.1,132.3 865.8,130.8 870.6,130.8 875.3,132.3 880.0,130.8 884.8,132.3 889.5,130.8 894.2,130.8 898.9,130.8 903.7,130.8 908.4,130.8 913.1,130.8 917.9,132.3 922.6,130.8 927.3,130.8 932.1,130.8 936.8,130.8 941.5,130.8 946.3,133.8 951.0,132.3 955.7,130.8 960.5,130.8 965.2,130.8 969.9,130.8 974.6,130.8 979.4,132.3 984.1,130.8 988.8,130.8 993.6,130.8 998.3,130.8 1003.0,130.8 1007.8,130.8 1012.5,132.3 1017.2,130.8 1022.0,130.8 1026.7,130.8 1031.4,130.8 1036.2,130.8 1040.9,130.8 1045.6,130.8 1050.3,130.8 1055.1,130.8 1059.8,130.8 1064.5,130.8 1069.3,130.8 1074.0,130.8" fill="none" stroke="#ffb36b" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="40" y="374" font-size="18" fill="#a5bcd7" font-weight="500" text-anchor="start">LiDAR callback to odometry publication</text>
+<text x="634" y="353" font-size="17" fill="#a5bcd7" font-weight="500" text-anchor="start">Start</text>
+<text x="1074" y="353" font-size="17" fill="#a5bcd7" font-weight="500" text-anchor="end">94 samples   /   1 Hz</text>
+</svg>

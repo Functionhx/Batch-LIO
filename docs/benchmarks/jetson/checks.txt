@@ -1,0 +1,41 @@
+      Start  1: test_sparse_gicp
+ 1/12 Test  #1: test_sparse_gicp .................   Passed    0.10 sec
+      Start  2: test_deskew
+ 2/12 Test  #2: test_deskew ......................   Passed    0.10 sec
+      Start  3: test_representative_ivox
+ 3/12 Test  #3: test_representative_ivox .........   Passed    0.15 sec
+      Start  4: test_information_update
+ 4/12 Test  #4: test_information_update ..........   Passed    0.10 sec
+      Start  5: test_adaptive_measurement
+ 5/12 Test  #5: test_adaptive_measurement ........   Passed    0.10 sec
+      Start  6: test_preprocess_utils
+ 6/12 Test  #6: test_preprocess_utils ............   Passed    0.10 sec
+      Start  7: test_config_validation
+ 7/12 Test  #7: test_config_validation ...........   Passed    0.10 sec
+      Start  8: test_ivox
+ 8/12 Test  #8: test_ivox ........................   Passed    0.10 sec
+      Start  9: test_gravity_alignment
+ 9/12 Test  #9: test_gravity_alignment ...........   Passed    0.10 sec
+      Start 10: test_common_utils
+10/12 Test #10: test_common_utils ................   Passed    0.10 sec
+      Start 11: test_stage_profiler
+11/12 Test #11: test_stage_profiler ..............   Passed    0.10 sec
+      Start 12: jetson_telemetry
+12/12 Test #12: jetson_telemetry .................   Passed    0.10 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Label Time Summary:
+gtest    =   1.15 sec*proc (11 tests)
+
+Total Test time (real) =   1.25 sec
+
+memcheck ========= ERROR SUMMARY: 0 errors
+initcheck ========= ERROR SUMMARY: 0 errors
+racecheck ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
+
+CPU/CUDA plane consistency: 1 valid planes passed
+CUDA fused measurement consistency: extrinsics=0 rows=512 kernel_us=612.064
+CUDA fused measurement consistency: extrinsics=1 rows=512 kernel_us=415.84
+CPU/CUDA consistency: 4096 queries passed
+map voxels=19621 accepted_updates=20001 rejected=1

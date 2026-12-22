@@ -1,0 +1,167 @@
+{
+  "dataset": "hilti2021",
+  "rate": 3.0,
+  "ros": "humble",
+  "mapper_sha256": "c1dd251926067f71e6c48cc5004e6aa90b18ce8160f7b08b1cdabf473d0708fa",
+  "runs": [
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 19.51,
+      "rss_mib": 60.45,
+      "ate_m": 0.22702878889035527,
+      "rpe_1s_m": 0.08647343791441855,
+      "mean_ms": 5.3733,
+      "p50_ms": 5.6204,
+      "p95_ms": 8.2789,
+      "p99_ms": 8.9458,
+      "lidar_to_odom_ms": [
+        7.6402,
+        13.2223,
+        17.2962
+      ],
+      "map_counters": {
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26698,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "cuda",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cuda",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "cuda_min_batch_points:=192"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 20.5,
+      "rss_mib": 79.64,
+      "ate_m": 0.22702878889035527,
+      "rpe_1s_m": 0.08647343791441855,
+      "mean_ms": 5.7747,
+      "p50_ms": 5.9892,
+      "p95_ms": 8.7822,
+      "p99_ms": 9.7359,
+      "lidar_to_odom_ms": [
+        7.4942,
+        13.1904,
+        17.4092
+      ],
+      "map_counters": {
+        "gpu_active": 1,
+        "gpu_batches": 0,
+        "gpu_points": 0,
+        "small_cpu_batches": 85652,
+        "gpu_rebuilds": 0,
+        "gpu_fallbacks": 0,
+        "gpu_voxels": 26698,
+        "gpu_capacity": 262144,
+        "gpu_rejected_since_reset": 0,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26698,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "cuda_mixed",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cuda",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "cuda_min_batch_points:=16"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 24.93,
+      "rss_mib": 82.35,
+      "ate_m": 0.22046276377457374,
+      "rpe_1s_m": 0.08255631838608957,
+      "mean_ms": 10.8107,
+      "p50_ms": 11.0173,
+      "p95_ms": 19.4847,
+      "p99_ms": 22.1692,
+      "lidar_to_odom_ms": [
+        13.2994,
+        22.9558,
+        28.2922
+      ],
+      "map_counters": {
+        "gpu_active": 1,
+        "gpu_batches": 22367,
+        "gpu_points": 489080,
+        "small_cpu_batches": 63285,
+        "gpu_rebuilds": 0,
+        "gpu_fallbacks": 0,
+        "gpu_voxels": 26563,
+        "gpu_capacity": 262144,
+        "gpu_rejected_since_reset": 0,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26563,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    }
+  ],
+  "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+}

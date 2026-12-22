@@ -10,9 +10,9 @@
 
 Follow a Livox Avia down a passage between buildings, around a tight turn and back to the start. The blue cloud shows the registered laser returns. The orange line traces the trajectory estimated by **Batch-LIO**.
 
-Batch-LIO is a CPU-only LiDAR-inertial odometry system. It groups laser returns into 1 ms windows and runs a single filter update for each group. On an indoor HILTI 2021 run, the optional representative map cut mean frame time from **7.98 ms in point-wise mode to 1.86 ms**.
+Batch-LIO runs LiDAR-inertial odometry on the CPU by default. It groups laser returns into 1 ms windows and runs a single filter update for each group. On an indoor HILTI 2021 run, the optional representative map cut mean frame time from **7.98 ms in point-wise mode to 1.86 ms**.
 
-> **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
+> **ROS 2 Humble / Jazzy** · [Jetson AGX Orin results](docs/JETSON.md) · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
 ## Performance
 
@@ -39,6 +39,14 @@ Each pair of bars uses that sequence’s point-wise time as 100%. Shorter is fas
 [ROS 2 results](docs/RESULTS_ROS2.md) · [ROS 1 results and ablations](docs/RESULTS.md) · [Scripts](scripts/)
 
 </details>
+
+### Odometry and perception on Jetson
+
+On **Jetson AGX Orin 64 GB**, we ran odometry on the CPU and left the GPU to TensorRT. During a single real-time replay of HILTI 2021, GPU utilization averaged 97.0% and all 889 poses matched ground truth. P95 latency from LiDAR callback to pose publication was **28.0 ms** alone and **28.4 ms** with inference.
+
+<img src="docs/assets/jetson.svg" width="100%" alt="AGX Orin latency, GPU and SoC rail power, peak junction temperature and measured power traces">
+
+[Jetson CPU overlay](config/jetson_cpu.yaml) · [Board results and shared-GPU stress test](docs/JETSON.md)
 
 ## Inside a millisecond
 
@@ -131,7 +139,7 @@ ros2 run batch_lio batchlio_mapping --ros-args \
 
 [Release status](docs/ROADMAP.md) · [Roadmap #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU optimizations #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [Mapping and matching #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
-CPU remains the default and the recommended path for small windows. See the [optional CUDA and sparse GICP experiments](docs/ACCELERATED.md) and the [Jetson validation plan](docs/JETSON.md). Board measurements are pending. The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
+CPU remains the default and the recommended path for small windows. See the [optional CUDA and sparse GICP experiments](docs/ACCELERATED.md) and the [Jetson measurements with concurrent TensorRT inference](docs/JETSON.md). The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
 
 ## Credits and license
 

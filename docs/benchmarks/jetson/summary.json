@@ -1,0 +1,766 @@
+{
+  "board": "Jetson AGX Orin 64 GB, industrial carrier",
+  "compatible": [
+    "nvidia,p3737-0000+p3701-0005",
+    "nvidia,p3701-0005",
+    "nvidia,tegra234"
+  ],
+  "profile": "cuda_mixed",
+  "rounds": 2,
+  "engine": "YOLO26s FP16, 1x3x448x1344",
+  "cpu_arch": "aarch64",
+  "toolkit": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2023 NVIDIA Corporation\nBuilt on Tue_Aug_15_22:08:11_PDT_2023\nCuda compilation tools, release 12.2, V12.2.140\nBuild cuda_12.2.r12.2/compiler.33191640_0",
+  "l4t": "# R36 (release), REVISION: 3.0, GCID: 36923193, BOARD: generic, EABI: aarch64, DATE: Fri Jul 19 23:24:25 UTC 2024\n# KERNEL_VARIANT: oot\nTARGET_USERSPACE_LIB_DIR=nvidia\nTARGET_USERSPACE_LIB_DIR_PATH=usr/lib/aarch64-linux-gnu/nvidia",
+  "solo": {
+    "elapsed_s": 190.88928035199933,
+    "telemetry": {
+      "VDD_GPU_SOC_mW": {
+        "min": 4972.0,
+        "mean": 5074.873015873016,
+        "max": 5224.0,
+        "samples": 189
+      },
+      "VDD_CPU_CV_mW": {
+        "min": 1741.0,
+        "mean": 2021.5925925925926,
+        "max": 3234.0,
+        "samples": 189
+      },
+      "VIN_SYS_5V0_mW": {
+        "min": 5626.0,
+        "mean": 5644.132275132275,
+        "max": 5937.0,
+        "samples": 189
+      },
+      "VDDQ_VDD2_1V8AO_mW": {
+        "min": 703.0,
+        "mean": 711.3121693121693,
+        "max": 904.0,
+        "samples": 189
+      },
+      "cpu_C": {
+        "min": 41.906,
+        "mean": 42.17224338624339,
+        "max": 43.125,
+        "samples": 189
+      },
+      "tboard_C": {
+        "min": 32.0,
+        "mean": 32.11309523809524,
+        "max": 32.25,
+        "samples": 189
+      },
+      "soc2_C": {
+        "min": 38.281,
+        "mean": 38.44837037037037,
+        "max": 38.625,
+        "samples": 189
+      },
+      "tdiode_C": {
+        "min": 35.75,
+        "mean": 36.007936507936506,
+        "max": 36.25,
+        "samples": 189
+      },
+      "soc0_C": {
+        "min": 38.406,
+        "mean": 38.58558201058201,
+        "max": 38.781,
+        "samples": 189
+      },
+      "gpu_C": {
+        "min": 37.75,
+        "mean": 38.02110052910053,
+        "max": 38.375,
+        "samples": 189
+      },
+      "tj_C": {
+        "min": 41.906,
+        "mean": 42.17371957671958,
+        "max": 43.125,
+        "samples": 189
+      },
+      "soc1_C": {
+        "min": 38.781,
+        "mean": 38.8758835978836,
+        "max": 39.062,
+        "samples": 189
+      },
+      "RAM_MB": {
+        "min": 3629.0,
+        "mean": 3666.4285714285716,
+        "max": 3681.0,
+        "samples": 189
+      },
+      "gpu_pct": {
+        "min": 0.0,
+        "mean": 5.587301587301587,
+        "max": 60.0,
+        "samples": 189
+      },
+      "cpu0_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu1_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu2_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu3_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu4_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu5_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu6_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu7_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu8_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu9_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu10_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu11_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      }
+    },
+    "reports": [
+      {
+        "dataset": "hilti2021",
+        "rate": 1,
+        "ros": "humble",
+        "mapper_sha256": "c1dd251926067f71e6c48cc5004e6aa90b18ce8160f7b08b1cdabf473d0708fa",
+        "runs": [
+          {
+            "profile": "cuda_mixed",
+            "parameters": [
+              "batch_dt:=0.001",
+              "map_backend:=representative_cuda",
+              "representative_prune_radius:=150.0",
+              "representative_prune_interval:=50",
+              "cuda_min_batch_points:=16"
+            ],
+            "frames": 889,
+            "matched": 889,
+            "cpu_pct": 10.16,
+            "rss_mib": 78.65,
+            "ate_m": 0.22046276377457374,
+            "rpe_1s_m": 0.08255631838608957,
+            "mean_ms": 11.4573,
+            "p50_ms": 11.9575,
+            "p95_ms": 20.665,
+            "p99_ms": 22.9283,
+            "lidar_to_odom_ms": [
+              18.2862,
+              36.5386,
+              47.3657
+            ],
+            "map_counters": {
+              "gpu_active": 1,
+              "gpu_batches": 22367,
+              "gpu_points": 489080,
+              "small_cpu_batches": 63285,
+              "gpu_rebuilds": 0,
+              "gpu_fallbacks": 0,
+              "gpu_voxels": 26563,
+              "gpu_capacity": 262144,
+              "gpu_rejected_since_reset": 0,
+              "original_voxels": 0,
+              "original_points": 0,
+              "original_capacity": 1000000,
+              "cpu_voxels": 26563,
+              "cpu_rejected_insertions": 0,
+              "cpu_evicted_voxels": 0,
+              "prune_events": 17,
+              "pruned_voxels": 0,
+              "cached_query_voxels": 0,
+              "cached_voxel_refs": 0,
+              "cache_payload_mib": 0
+            },
+            "initialization": [
+              "0.0",
+              "6.0",
+              "26.0",
+              "46.0",
+              "66.0",
+              "86.0",
+              "100.0"
+            ]
+          }
+        ],
+        "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+      },
+      {
+        "dataset": "hilti2021",
+        "rate": 1,
+        "ros": "humble",
+        "mapper_sha256": "c1dd251926067f71e6c48cc5004e6aa90b18ce8160f7b08b1cdabf473d0708fa",
+        "runs": [
+          {
+            "profile": "cuda_mixed",
+            "parameters": [
+              "batch_dt:=0.001",
+              "map_backend:=representative_cuda",
+              "representative_prune_radius:=150.0",
+              "representative_prune_interval:=50",
+              "cuda_min_batch_points:=16"
+            ],
+            "frames": 889,
+            "matched": 889,
+            "cpu_pct": 10.21,
+            "rss_mib": 78.7,
+            "ate_m": 0.22046276377457374,
+            "rpe_1s_m": 0.08255631838608957,
+            "mean_ms": 11.4155,
+            "p50_ms": 11.8484,
+            "p95_ms": 20.7304,
+            "p99_ms": 23.2211,
+            "lidar_to_odom_ms": [
+              18.0744,
+              35.8764,
+              47.1932
+            ],
+            "map_counters": {
+              "gpu_active": 1,
+              "gpu_batches": 22367,
+              "gpu_points": 489080,
+              "small_cpu_batches": 63285,
+              "gpu_rebuilds": 0,
+              "gpu_fallbacks": 0,
+              "gpu_voxels": 26563,
+              "gpu_capacity": 262144,
+              "gpu_rejected_since_reset": 0,
+              "original_voxels": 0,
+              "original_points": 0,
+              "original_capacity": 1000000,
+              "cpu_voxels": 26563,
+              "cpu_rejected_insertions": 0,
+              "cpu_evicted_voxels": 0,
+              "prune_events": 17,
+              "pruned_voxels": 0,
+              "cached_query_voxels": 0,
+              "cached_voxel_refs": 0,
+              "cache_payload_mib": 0
+            },
+            "initialization": [
+              "0.0",
+              "6.0",
+              "26.0",
+              "46.0",
+              "66.0",
+              "86.0",
+              "100.0"
+            ]
+          }
+        ],
+        "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+      }
+    ],
+    "cooling": {
+      "cooling_device13:devfreq-17000000.gpu": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device1:cpufreq-cpu4": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device11:soc2-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device8:cv2-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device6:cv0-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device4:cpu-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device2:cpufreq-cpu8": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device0:cpufreq-cpu0": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device10:soc1-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device9:soc0-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device7:cv1-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device5:gpu-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      }
+    },
+    "gpu_clocks_mhz": {
+      "17000000.gpu": {
+        "samples": 191,
+        "min": 1300.5,
+        "max": 1300.5
+      }
+    },
+    "overcurrent_events": {
+      "oc3_event_cnt": 0,
+      "oc1_event_cnt": 0,
+      "oc2_event_cnt": 0
+    },
+    "median_latency_ms": [
+      18.180300000000003,
+      36.207499999999996,
+      47.27945
+    ],
+    "peak_rss_mib": 78.7
+  },
+  "tensorrt": {
+    "elapsed_s": 191.04075891199864,
+    "telemetry": {
+      "VDD_GPU_SOC_mW": {
+        "min": 24832.0,
+        "mean": 27810.137566137568,
+        "max": 31288.0,
+        "samples": 189
+      },
+      "VDD_CPU_CV_mW": {
+        "min": 2236.0,
+        "mean": 2417.354497354497,
+        "max": 3478.0,
+        "samples": 189
+      },
+      "VIN_SYS_5V0_mW": {
+        "min": 8400.0,
+        "mean": 8781.761904761905,
+        "max": 9285.0,
+        "samples": 189
+      },
+      "VDDQ_VDD2_1V8AO_mW": {
+        "min": 2496.0,
+        "mean": 2727.3439153439153,
+        "max": 3090.0,
+        "samples": 189
+      },
+      "cpu_C": {
+        "min": 44.875,
+        "mean": 46.6412962962963,
+        "max": 49.031,
+        "samples": 189
+      },
+      "tboard_C": {
+        "min": 32.875,
+        "mean": 35.60912698412698,
+        "max": 37.0,
+        "samples": 189
+      },
+      "soc2_C": {
+        "min": 41.406,
+        "mean": 43.03619047619048,
+        "max": 44.468,
+        "samples": 189
+      },
+      "tdiode_C": {
+        "min": 39.875,
+        "mean": 41.57142857142857,
+        "max": 43.0,
+        "samples": 189
+      },
+      "soc0_C": {
+        "min": 41.25,
+        "mean": 42.961291005291,
+        "max": 44.25,
+        "samples": 189
+      },
+      "gpu_C": {
+        "min": 44.5,
+        "mean": 46.00046560846561,
+        "max": 47.906,
+        "samples": 189
+      },
+      "tj_C": {
+        "min": 44.843,
+        "mean": 46.64661375661375,
+        "max": 48.906,
+        "samples": 189
+      },
+      "soc1_C": {
+        "min": 40.718,
+        "mean": 42.49565608465608,
+        "max": 43.75,
+        "samples": 189
+      },
+      "RAM_MB": {
+        "min": 3960.0,
+        "mean": 4013.0,
+        "max": 4040.0,
+        "samples": 189
+      },
+      "gpu_pct": {
+        "min": 97.0,
+        "mean": 97.64550264550265,
+        "max": 98.0,
+        "samples": 189
+      },
+      "cpu0_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu1_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu2_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu3_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu4_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu5_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu6_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu7_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu8_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu9_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu10_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      },
+      "cpu11_MHz": {
+        "min": 2201.0,
+        "mean": 2201.0,
+        "max": 2201.0,
+        "samples": 189
+      }
+    },
+    "reports": [
+      {
+        "dataset": "hilti2021",
+        "rate": 1,
+        "ros": "humble",
+        "mapper_sha256": "c1dd251926067f71e6c48cc5004e6aa90b18ce8160f7b08b1cdabf473d0708fa",
+        "runs": [
+          {
+            "profile": "cuda_mixed",
+            "parameters": [
+              "batch_dt:=0.001",
+              "map_backend:=representative_cuda",
+              "representative_prune_radius:=150.0",
+              "representative_prune_interval:=50",
+              "cuda_min_batch_points:=16"
+            ],
+            "frames": 889,
+            "matched": 889,
+            "cpu_pct": 11.98,
+            "rss_mib": 93.25,
+            "ate_m": 2.8589006914123387,
+            "rpe_1s_m": 0.869884288845684,
+            "mean_ms": 71.5872,
+            "p50_ms": 69.178,
+            "p95_ms": 168.424,
+            "p99_ms": 189.8021,
+            "lidar_to_odom_ms": [
+              725.7532,
+              3285.0154,
+              3773.0406
+            ],
+            "map_counters": {
+              "gpu_active": 1,
+              "gpu_batches": 22367,
+              "gpu_points": 489080,
+              "small_cpu_batches": 63285,
+              "gpu_rebuilds": 0,
+              "gpu_fallbacks": 0,
+              "gpu_voxels": 49414,
+              "gpu_capacity": 262144,
+              "gpu_rejected_since_reset": 0,
+              "original_voxels": 0,
+              "original_points": 0,
+              "original_capacity": 1000000,
+              "cpu_voxels": 49414,
+              "cpu_rejected_insertions": 0,
+              "cpu_evicted_voxels": 0,
+              "prune_events": 17,
+              "pruned_voxels": 0,
+              "cached_query_voxels": 0,
+              "cached_voxel_refs": 0,
+              "cache_payload_mib": 0
+            },
+            "initialization": [
+              "0.0",
+              "6.0",
+              "26.0",
+              "46.0",
+              "66.0",
+              "86.0",
+              "100.0"
+            ]
+          }
+        ],
+        "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+      },
+      {
+        "dataset": "hilti2021",
+        "rate": 1,
+        "ros": "humble",
+        "mapper_sha256": "c1dd251926067f71e6c48cc5004e6aa90b18ce8160f7b08b1cdabf473d0708fa",
+        "runs": [
+          {
+            "profile": "cuda_mixed",
+            "parameters": [
+              "batch_dt:=0.001",
+              "map_backend:=representative_cuda",
+              "representative_prune_radius:=150.0",
+              "representative_prune_interval:=50",
+              "cuda_min_batch_points:=16"
+            ],
+            "frames": 889,
+            "matched": 889,
+            "cpu_pct": 11.81,
+            "rss_mib": 91.69,
+            "ate_m": 0.318369110455179,
+            "rpe_1s_m": 0.21557757643523653,
+            "mean_ms": 70.58,
+            "p50_ms": 68.5371,
+            "p95_ms": 167.9028,
+            "p99_ms": 189.9584,
+            "lidar_to_odom_ms": [
+              602.5954,
+              3229.9938,
+              3775.8879
+            ],
+            "map_counters": {
+              "gpu_active": 1,
+              "gpu_batches": 22367,
+              "gpu_points": 489080,
+              "small_cpu_batches": 63285,
+              "gpu_rebuilds": 0,
+              "gpu_fallbacks": 0,
+              "gpu_voxels": 36935,
+              "gpu_capacity": 262144,
+              "gpu_rejected_since_reset": 0,
+              "original_voxels": 0,
+              "original_points": 0,
+              "original_capacity": 1000000,
+              "cpu_voxels": 36935,
+              "cpu_rejected_insertions": 0,
+              "cpu_evicted_voxels": 0,
+              "prune_events": 17,
+              "pruned_voxels": 0,
+              "cached_query_voxels": 0,
+              "cached_voxel_refs": 0,
+              "cache_payload_mib": 0
+            },
+            "initialization": [
+              "0.0",
+              "6.0",
+              "26.0",
+              "46.0",
+              "66.0",
+              "86.0",
+              "100.0"
+            ]
+          }
+        ],
+        "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+      }
+    ],
+    "cooling": {
+      "cooling_device13:devfreq-17000000.gpu": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device1:cpufreq-cpu4": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device11:soc2-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device8:cv2-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device6:cv0-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device4:cpu-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device2:cpufreq-cpu8": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device0:cpufreq-cpu0": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device10:soc1-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device9:soc0-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device7:cv1-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      },
+      "cooling_device5:gpu-throttle-alert": {
+        "samples": 191,
+        "active": 0,
+        "max_state": 0
+      }
+    },
+    "gpu_clocks_mhz": {
+      "17000000.gpu": {
+        "samples": 191,
+        "min": 1300.5,
+        "max": 1300.5
+      }
+    },
+    "overcurrent_events": {
+      "oc3_event_cnt": 0,
+      "oc1_event_cnt": 0,
+      "oc2_event_cnt": 0
+    },
+    "median_latency_ms": [
+      664.1743,
+      3257.5046,
+      3774.46425
+    ],
+    "peak_rss_mib": 93.25
+  },
+  "power_mode": "MAXN",
+  "jetpack": "6.0",
+  "tensorrt_version": "8.6.2",
+  "warmup_s": 10,
+  "inference_inputs": "synthetic",
+  "validation": "native, isolated ROS domain, local-only discovery"
+}
