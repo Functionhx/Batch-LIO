@@ -1,0 +1,119 @@
+{
+  "dataset": "hilti2021",
+  "rate": 4.0,
+  "ros": "jazzy",
+  "mapper_sha256": "1a6f4862fe539a4d939115c5b678c453ac8f70820d99d2752b1719ee3ced5781",
+  "runs": [
+    {
+      "profile": "point",
+      "parameters": [
+        "batch_dt:=0.0"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 32.09,
+      "rss_mib": 69.66,
+      "ate_m": 0.22804988108655871,
+      "rpe_1s_m": 0.09896441814203746,
+      "mean_ms": 7.9446,
+      "p50_ms": 7.3181,
+      "p95_ms": 13.7304,
+      "p99_ms": 15.2528,
+      "lidar_to_odom_ms": [
+        9.6092,
+        15.6627,
+        19.8132
+      ]
+    },
+    {
+      "profile": "batch",
+      "parameters": [
+        "batch_dt:=0.001"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 26.05,
+      "rss_mib": 69.16,
+      "ate_m": 0.20729937707313914,
+      "rpe_1s_m": 0.09329652280843631,
+      "mean_ms": 6.3196,
+      "p50_ms": 5.886,
+      "p95_ms": 11.5506,
+      "p99_ms": 12.9044,
+      "lidar_to_odom_ms": [
+        8.0664,
+        13.3492,
+        19.3694
+      ]
+    },
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 9.35,
+      "rss_mib": 70.34,
+      "ate_m": 0.2173511634101915,
+      "rpe_1s_m": 0.08381323936740993,
+      "mean_ms": 1.8645,
+      "p50_ms": 1.8656,
+      "p95_ms": 2.895,
+      "p99_ms": 3.4243,
+      "lidar_to_odom_ms": [
+        3.8109,
+        7.5112,
+        10.4358
+      ]
+    },
+    {
+      "profile": "uncached",
+      "parameters": [
+        "batch_dt:=0.001",
+        "mapping.ivox_reuse_candidates:=false"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 26.57,
+      "rss_mib": 69.15,
+      "ate_m": 0.20729937707313914,
+      "rpe_1s_m": 0.09329652280843631,
+      "mean_ms": 6.4436,
+      "p50_ms": 6.0331,
+      "p95_ms": 11.8921,
+      "p99_ms": 13.1689,
+      "lidar_to_odom_ms": [
+        8.1962,
+        13.756,
+        18.8496
+      ]
+    },
+    {
+      "profile": "information",
+      "parameters": [
+        "batch_dt:=0.001",
+        "batch_information_update:=true"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 26.01,
+      "rss_mib": 69.12,
+      "ate_m": 0.20745422550940446,
+      "rpe_1s_m": 0.09328447252054267,
+      "mean_ms": 6.3144,
+      "p50_ms": 5.8541,
+      "p95_ms": 11.6661,
+      "p99_ms": 12.8402,
+      "lidar_to_odom_ms": [
+        8.0801,
+        13.4821,
+        18.8323
+      ]
+    }
+  ],
+  "note": "Separate complete replay for point-wise control, excluding a parallel recording session."
+}

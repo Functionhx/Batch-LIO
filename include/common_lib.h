@@ -97,7 +97,6 @@ extern esekfom::esekf<state_output, 30, input_ikfom> kf_output;
 #define CONSTRAIN(v,min,max)     ((v>min)?((v<max)?v:max):min)
 #define ARRAY_FROM_EIGEN(mat)    mat.data(), mat.data() + mat.rows() * mat.cols()
 #define STD_VEC_FROM_EIGEN(mat)  vector<decltype(mat)::Scalar> (mat.data(), mat.data() + mat.rows() * mat.cols())
-#define DEBUG_FILE_DIR(name)     (string(string(ROOT_DIR) + "Log/"+ name))
 
 typedef pcl::PointXYZINormal PointType;
 typedef pcl::PointXYZRGB     PointTypeRGB;
@@ -128,6 +127,7 @@ struct MeasureGroup     // Lidar data and imu dates for the curent process
         this->lidar.reset(new PointCloudXYZI());
     };
     double lidar_beg_time;
+    double callback_start = 0.0;  // monotonic seconds, only used during profiling
     double lidar_last_time;
     PointCloudXYZI::Ptr lidar;
     deque<sensor_msgs::msg::Imu::ConstSharedPtr> imu;
@@ -151,6 +151,7 @@ std::vector<int> time_compressing(const PointCloudXYZI::Ptr &point_cloud)
   int points_size = point_cloud->points.size();
   int j = 0;
   std::vector<int> time_seq;
+  if (points_size == 0) return time_seq;
   // time_seq.clear();
   time_seq.reserve(points_size);
   for(int i = 0; i < points_size - 1; i++)
@@ -208,6 +209,11 @@ normvec:  normalized x0
 template<typename T>
 bool esti_normvector(Matrix<T, 3, 1> &normvec, const PointVector &point, const T &threshold, const int &point_num)
 {
+    normvec.setZero();
+    if (point_num <= 0 || point.size() < static_cast<std::size_t>(point_num) ||
+        !(threshold > T(0)) || !std::isfinite(static_cast<double>(threshold))) {
+        return false;
+    }
     MatrixXf A(point_num, 3);
     MatrixXf b(point_num, 1);
     b.setOnes();
@@ -215,11 +221,16 @@ bool esti_normvector(Matrix<T, 3, 1> &normvec, const PointVector &point, const T
 
     for (int j = 0; j < point_num; j++)
     {
+        if (!std::isfinite(point[j].x) || !std::isfinite(point[j].y) ||
+            !std::isfinite(point[j].z)) return false;
         A(j,0) = point[j].x;
         A(j,1) = point[j].y;
         A(j,2) = point[j].z;
     }
     normvec = A.colPivHouseholderQr().solve(b);
+    const T norm = normvec.norm();
+    if (!normvec.allFinite() || !std::isfinite(static_cast<double>(norm)) ||
+        norm <= Eigen::NumTraits<T>::dummy_precision()) return false;
     
     for (int j = 0; j < point_num; j++)
     {
@@ -229,13 +240,18 @@ bool esti_normvector(Matrix<T, 3, 1> &normvec, const PointVector &point, const T
         }
     }
 
-    normvec.normalize();
+    normvec /= norm;
     return true;
 }
 
 template<typename T>
 bool esti_plane(Matrix<T, 4, 1> &pca_result, const PointVector &point, const T &threshold)
 {
+    pca_result.setZero();
+    if (point.size() < static_cast<std::size_t>(NUM_MATCH_POINTS) ||
+        !(threshold > T(0)) || !std::isfinite(static_cast<double>(threshold))) {
+        return false;
+    }
     Matrix<T, NUM_MATCH_POINTS, 3> A;
     Matrix<T, NUM_MATCH_POINTS, 1> b;
     A.setZero();
@@ -244,6 +260,8 @@ bool esti_plane(Matrix<T, 4, 1> &pca_result, const PointVector &point, const T &
 
     for (int j = 0; j < NUM_MATCH_POINTS; j++)
     {
+        if (!std::isfinite(point[j].x) || !std::isfinite(point[j].y) ||
+            !std::isfinite(point[j].z)) return false;
         A(j,0) = point[j].x;
         A(j,1) = point[j].y;
         A(j,2) = point[j].z;
@@ -252,10 +270,13 @@ bool esti_plane(Matrix<T, 4, 1> &pca_result, const PointVector &point, const T &
     Matrix<T, 3, 1> normvec = A.colPivHouseholderQr().solve(b);
 
     T n = normvec.norm();
+    if (!normvec.allFinite() || !std::isfinite(static_cast<double>(n)) ||
+        n <= Eigen::NumTraits<T>::dummy_precision()) return false;
     pca_result(0) = normvec(0) / n;
     pca_result(1) = normvec(1) / n;
     pca_result(2) = normvec(2) / n;
     pca_result(3) = 1.0 / n;
+    if (!pca_result.allFinite()) return false;
 
     for (int j = 0; j < NUM_MATCH_POINTS; j++)
     {

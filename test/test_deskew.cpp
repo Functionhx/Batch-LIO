@@ -47,3 +47,21 @@ TEST(Deskew, TranslationRotatesWorldVelIntoBody) {
   Vector3d expv = Rz.transpose() * Vector3d(1, 0, 0) * dt;
   EXPECT_TRUE(close(got, expv));
 }
+
+TEST(Deskew, FixedExtrinsicJacobianUsesImuFramePoint) {
+  Matrix3d R; R << 0, -1, 0,  -1, 0, 0,  0, 0, -1;
+  const Vector3d T(-0.001, -0.00855, 0.055);
+  const Vector3d p_lidar(1.0, 2.0, 3.0);
+  EXPECT_TRUE(close(
+      deskew_rotation_jacobian_point(p_lidar, false, R, T),
+      R * p_lidar + T));
+}
+
+TEST(Deskew, EstimatedExtrinsicJacobianKeepsLidarFramePoint) {
+  Matrix3d R; R << 0, -1, 0,  -1, 0, 0,  0, 0, -1;
+  const Vector3d T(-0.001, -0.00855, 0.055);
+  const Vector3d p_lidar(1.0, 2.0, 3.0);
+  EXPECT_TRUE(close(
+      deskew_rotation_jacobian_point(p_lidar, true, R, T),
+      p_lidar));
+}

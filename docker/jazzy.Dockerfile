@@ -1,20 +1,3 @@
-# Batch-LIO dev/test image on ROS 2 Jazzy Jalisco (Ubuntu 24.04).
-# Work in progress — see tracking issue #4 and docker/README.md.
-#
-# Build:
-#   docker build -t batch-lio:jazzy -f docker/jazzy.Dockerfile .
-# Run (mount the two source trees + named volumes for build/install):
-#   docker run -it --rm \
-#     -v $REPO:/ws/src/batch_lio \
-#     -v $LIVOXR2:/ws/src/livox_ros_driver2 \
-#     -v batch-lio-jazzy-build:/ws/build \
-#     -v batch-lio-jazzy-install:/ws/install \
-#     -v batch-lio-jazzy-log:/ws/log \
-#     batch-lio:jazzy
-# Inside the container:
-#   cd /ws && colcon build --symlink-install
-#   colcon test --packages-select batch_lio
-
 FROM osrf/ros:jazzy-desktop
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -37,3 +20,28 @@ RUN chmod +x /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["bash"]
+
+# Pin a ROS 2 driver that includes the SDK and exposes the CustomMsg type.
+ARG LIVOX_COMMIT=524e14a1ec714e427bde729a8f869bb7acd8507d
+RUN git init -q src/livox_ros_driver2 && cd src/livox_ros_driver2 \
+    && git remote add origin https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2.git \
+    && for attempt in 1 2 3; do \
+         git fetch --depth=1 origin "$LIVOX_COMMIT" && break; \
+         sleep "$attempt"; \
+       done \
+    && git checkout --detach "$LIVOX_COMMIT"
+
+COPY CMakeLists.txt package.xml src/batch_lio/
+COPY src/ src/batch_lio/src/
+COPY include/ src/batch_lio/include/
+COPY config/ src/batch_lio/config/
+COPY launch/ src/batch_lio/launch/
+COPY rviz_cfg/ src/batch_lio/rviz_cfg/
+COPY test/ src/batch_lio/test/
+COPY scripts/ src/batch_lio/scripts/
+SHELL ["/bin/bash", "-c"]
+RUN source /opt/ros/jazzy/setup.bash \
+    && MAKEFLAGS=-j3 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release \
+    && source install/setup.bash \
+    && colcon test --packages-select batch_lio --return-code-on-test-failure --ctest-args -E test_test_smoke \
+    && colcon test-result --verbose

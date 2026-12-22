@@ -18,9 +18,7 @@ inline double distance2(const PointT& pt1, const PointT& pt2) {
 // convert from pcl point to eigen
 template <typename T, int dim, typename PointType>
 inline Eigen::Matrix<T, dim, 1> ToEigen(const PointType& pt) {
-    cout << "line 21" << endl;
     return Eigen::Matrix<T, dim, 1>(pt.x, pt.y, pt.z);
-    cout << "line 23" << endl;
 }
 
 template <>
@@ -348,10 +346,10 @@ int IVoxNodePhc<PointT, dim>::KNNPointByCondition(std::vector<DistPoint>& dis_po
     typename std::vector<PhcCube>::const_reverse_iterator backward_it(it);
     if (it != phc_cubes_.end()) {
         dis_points.emplace_back(create_dist_point(it));
-        forward_it++;
+        ++forward_it;
     }
     if (backward_it != phc_cubes_.rend()) {
-        backward_it++;
+        ++backward_it;
     }
 
     auto forward_reach_boundary = [&]() {
@@ -364,10 +362,10 @@ int IVoxNodePhc<PointT, dim>::KNNPointByCondition(std::vector<DistPoint>& dis_po
     while (!forward_reach_boundary() && !backward_reach_boundary()) {
         if (forward_it->idx - cur_idx > cur_idx - backward_it->idx) {
             dis_points.emplace_back(create_dist_point(forward_it));
-            forward_it++;
+            ++forward_it;
         } else {
             dis_points.emplace_back(create_dist_point(backward_it.base()));
-            backward_it++;
+            ++backward_it;
         }
         if (dis_points.size() > K) {
             break;
@@ -377,14 +375,14 @@ int IVoxNodePhc<PointT, dim>::KNNPointByCondition(std::vector<DistPoint>& dis_po
     if (forward_reach_boundary()) {
         while (!backward_reach_boundary() && dis_points.size() < K) {
             dis_points.emplace_back(create_dist_point(backward_it.base()));
-            backward_it++;
+            ++backward_it;
         }
     }
 
     if (backward_reach_boundary()) {
         while (!forward_reach_boundary() && dis_points.size() < K) {
             dis_points.emplace_back(create_dist_point(forward_it));
-            forward_it++;
+            ++forward_it;
         }
     }
 

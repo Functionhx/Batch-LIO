@@ -1,0 +1,12 @@
+**
+!docker/entrypoint.sh
+!package.xml
+!CMakeLists.txt
+!src/**
+!include/**
+!config/**
+!launch/**
+!rviz_cfg/**
+!test/**
+!scripts/**
+**/__pycache__

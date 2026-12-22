@@ -1,22 +1,79 @@
 #include "preprocess.h"
 #include "common_lib.h"   // stamp_to_sec / stamp_from_sec
+#include "batch_lio/preprocess_utils.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 
 #define RETURN0     0x00
 #define RETURN0AND1 0x10
 
-const bool time_list_cut_frame(PointType &x, PointType &y) {
+bool time_list_cut_frame(const PointType &x, const PointType &y) {
     return (x.curvature < y.curvature);
 }
 
+namespace {
+
+float TimestampScaleToMilliseconds(int time_unit) {
+    switch (time_unit) {
+        case SEC: return 1.e3f;
+        case MS: return 1.f;
+        case US: return 1.e-3f;
+        case NS: return 1.e-6f;
+        default: return 1.f;  // readParameters rejects this before callbacks run.
+    }
+}
+
+bool FinitePoint(const PointType& point) {
+    return std::isfinite(point.x) && std::isfinite(point.y) &&
+           std::isfinite(point.z) && std::isfinite(point.curvature);
+}
+
+bool SameCoordinates(const PointType& lhs, const PointType& rhs) {
+    return std::abs(lhs.x - rhs.x) <= 1e-7f &&
+           std::abs(lhs.y - rhs.y) <= 1e-7f &&
+           std::abs(lhs.z - rhs.z) <= 1e-7f;
+}
+
+void EmitCutFrames(const PointCloudXYZI& sorted_points, double packet_time_ms,
+                   int requested_parts, deque<PointCloudXYZI::Ptr>& clouds,
+                   deque<double>& timestamps_ms) {
+    const auto ranges = batchlio::EqualPointPartitions(
+        sorted_points.size(), std::max(1, requested_parts));
+    for (std::size_t part = 0; part < ranges.size(); ++part) {
+        const std::size_t begin = ranges[part].first;
+        const std::size_t end = ranges[part].second;
+        // The packet stamp denotes the first frame start. Later subframes start
+        // at their first retained point, and every output curvature is relative
+        // to that timestamp.
+        const double start_offset_ms = part == 0U ? 0.0 : sorted_points[begin].curvature;
+        PointCloudXYZI::Ptr cloud(new PointCloudXYZI());
+        cloud->reserve(end - begin);
+        for (std::size_t index = begin; index < end; ++index) {
+            PointType point = sorted_points[index];
+            point.curvature = static_cast<float>(point.curvature - start_offset_ms);
+            cloud->push_back(point);
+        }
+        if (!cloud->empty()) {
+            timestamps_ms.push_back(packet_time_ms + start_offset_ms);
+            clouds.push_back(std::move(cloud));
+        }
+    }
+}
+
+}  // namespace
+
 Preprocess::Preprocess()
-  :lidar_type(AVIA), blind(0.01), point_filter_num(1), det_range(1000)
+  : time_unit_scale(1.0f), lidar_type(AVIA), point_filter_num(1),
+    N_SCANS(6), SCAN_RATE(10), time_unit(MS), blind(0.01),
+    det_range(1000), given_offset_time(false)
 {
   inf_bound = 10;
-  N_SCANS   = 6;
-  SCAN_RATE = 10;
   group_size = 8;
   disA = 0.01;
-  disA = 0.1; // B?
+  disB = 0.1;
   p2l_ratio = 225;
   limit_maxmid =6.25;
   limit_midmin =6.25;
@@ -28,8 +85,6 @@ Preprocess::Preprocess()
   edgeb = 0.1;
   smallp_intersect = 172.5;
   smallp_ratio = 1.2;
-  given_offset_time = false;
-
   jump_up_limit = cos(jump_up_limit/180*M_PI);
   jump_down_limit = cos(jump_down_limit/180*M_PI);
   cos160 = cos(cos160/180*M_PI);
@@ -53,24 +108,7 @@ void Preprocess::process(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr
 
 void Preprocess::process(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg, PointCloudXYZI::Ptr &pcl_out)
 {
-  switch (time_unit)
-  {
-    case SEC:
-      time_unit_scale = 1.e3f;
-      break;
-    case MS:
-      time_unit_scale = 1.f;
-      break;
-    case US:
-      time_unit_scale = 1.e-3f;
-      break;
-    case NS:
-      time_unit_scale = 1.e-6f;
-      break;
-    default:
-      time_unit_scale = 1.f;
-      break;
-  }
+  time_unit_scale = TimestampScaleToMilliseconds(time_unit);
 
   switch (lidar_type)
   {
@@ -96,95 +134,69 @@ void Preprocess::process(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &ms
 void Preprocess::process_cut_frame_livox(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg,
                                          deque<PointCloudXYZI::Ptr> &pcl_out, deque<double> &time_lidar,
                                          const int required_frame_num, int scan_count) {
-    int plsize = msg->point_num;
+    const std::size_t plsize = std::min<std::size_t>(msg->point_num, msg->points.size());
     pl_surf.clear();
     pl_surf.reserve(plsize);
-    pl_full.clear();
-    pl_full.resize(plsize);
-    int valid_point_num = 0;
+    std::size_t valid_point_num = 0;
 
-    for (uint i = 1; i < plsize; i++) {
+    for (std::size_t i = 0; i < plsize; ++i) {
         if ((msg->points[i].line < N_SCANS) &&
         ((msg->points[i].tag & 0x30) == 0x10 || (msg->points[i].tag & 0x30) == 0x00))
         {
             valid_point_num++;
             if (valid_point_num % point_filter_num == 0) {
-                pl_full[i].x = msg->points[i].x;
-                pl_full[i].y = msg->points[i].y;
-                pl_full[i].z = msg->points[i].z;
-                pl_full[i].intensity = msg->points[i].reflectivity;
+                PointType point;
+                point.x = msg->points[i].x;
+                point.y = msg->points[i].y;
+                point.z = msg->points[i].z;
+                point.intensity = msg->points[i].reflectivity;
                 //use curvature as time of each laser points，unit: ms
-                pl_full[i].curvature = msg->points[i].offset_time / float(1000000);
+                point.curvature = msg->points[i].offset_time / float(1000000);
 
-                double dist = pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y + pl_full[i].z * pl_full[i].z;
-                if (dist < blind * blind || dist > det_range * det_range) continue;
+                const double dist = point.x * point.x + point.y * point.y + point.z * point.z;
+                if (!FinitePoint(point) || dist < blind * blind ||
+                    dist > det_range * det_range) continue;
 
-                if ((abs(pl_full[i].x - pl_full[i - 1].x) > 1e-7)
-                    || (abs(pl_full[i].y - pl_full[i - 1].y) > 1e-7)
-                    || (abs(pl_full[i].z - pl_full[i - 1].z) > 1e-7)) {
-                    pl_surf.push_back(pl_full[i]);
+                if (pl_surf.empty() || !SameCoordinates(point, pl_surf.back())) {
+                    pl_surf.push_back(point);
                 }
             }
         }
     }
     sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
-    //end time of last frame，单位ms
-    double last_frame_end_time = stamp_to_sec(msg->header.stamp) * 1000;
-    uint valid_num = 0;
-    uint cut_num = 0;
-    uint valid_pcl_size = pl_surf.points.size();
-
-    int required_cut_num = required_frame_num;
-    if (scan_count < 5)
-        required_cut_num = 1;
-
-    PointCloudXYZI pcl_cut;
-    for (uint i = 1; i < valid_pcl_size; i++) {
-        valid_num++;
-        //Compute new opffset time of each point：ms
-        pl_surf[i].curvature += stamp_to_sec(msg->header.stamp) * 1000 - last_frame_end_time;
-        pcl_cut.push_back(pl_surf[i]);
-        if (valid_num == (int((cut_num + 1) * valid_pcl_size / required_cut_num) - 1)) {
-            cut_num++;
-            time_lidar.push_back(last_frame_end_time);
-            PointCloudXYZI::Ptr pcl_temp(new PointCloudXYZI()); //Initialize shared_ptr
-            *pcl_temp = pcl_cut;
-            pcl_out.push_back(pcl_temp);
-            //Update frame head
-            last_frame_end_time += pl_surf[i].curvature;
-            pcl_cut.clear();
-            pcl_cut.reserve(valid_pcl_size * 2 / required_frame_num);
-        }
-    }
+    const int required_cut_num = scan_count < 5 ? 1 : std::max(1, required_frame_num);
+    EmitCutFrames(pl_surf, stamp_to_sec(msg->header.stamp) * 1000.0,
+                  required_cut_num, pcl_out, time_lidar);
 }
-#define MAX_LINE_NUM 128
+
 void
 Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg, deque<PointCloudXYZI::Ptr> &pcl_out,
                                    deque<double> &time_lidar, const int required_frame_num, int scan_count) {
     pl_surf.clear();
     pl_corn.clear();
-    pl_full.clear();
+    time_unit_scale = TimestampScaleToMilliseconds(time_unit);
     if (lidar_type == VELO16) {
         pcl::PointCloud<velodyne_ros::Point> pl_orig;
         pcl::fromROSMsg(*msg, pl_orig);
         int plsize = pl_orig.points.size();
+        if (plsize == 0) return;
         pl_surf.reserve(plsize);
 
-        bool is_first[MAX_LINE_NUM];
-        double yaw_fp[MAX_LINE_NUM] = {0};     // yaw of first scan point
-        double omega_l = 3.61;       // scan angular velocity (deg/ms)
-        float yaw_last[MAX_LINE_NUM] = {0.0};  // yaw of last scan point
-        float time_last[MAX_LINE_NUM] = {0.0}; // last offset time
+        std::vector<std::uint8_t> is_first(static_cast<std::size_t>(N_SCANS), 1U);
+        std::vector<double> yaw_fp(static_cast<std::size_t>(N_SCANS), 0.0);
+        std::vector<float> time_last(static_cast<std::size_t>(N_SCANS), 0.0f);
+        const double omega_l = 0.361 * SCAN_RATE;  // deg/ms
 
-        if (pl_orig.points[plsize - 1].time > 0) {
+        if (std::isfinite(pl_orig.points[plsize - 1].time) &&
+            pl_orig.points[plsize - 1].time > 0) {
             given_offset_time = true;
         } else {
-            cout << "Compute offset time using constant rotation model." << endl;
             given_offset_time = false;
-            memset(is_first, true, sizeof(is_first));
         }
 
         for (int i = 0; i < plsize; i++) {
+            const std::size_t layer = pl_orig.points[i].ring;
+            if (!batchlio::ValidScanRing(layer, N_SCANS)) continue;
             PointType added_pt;
             added_pt.normal_x = 0;
             added_pt.normal_y = 0;
@@ -193,38 +205,35 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
             added_pt.y = pl_orig.points[i].y;
             added_pt.z = pl_orig.points[i].z;
             added_pt.intensity = pl_orig.points[i].intensity;
-            added_pt.curvature = pl_orig.points[i].time * 1000.0;  //ms
+            added_pt.curvature = pl_orig.points[i].time * time_unit_scale;
 
             double dist = added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z;
-            if ( dist < blind * blind || dist > det_range * det_range || isnan(added_pt.x) || isnan(added_pt.y) || isnan(added_pt.z))
+            if (!FinitePoint(added_pt) || dist < blind * blind || dist > det_range * det_range)
                 continue;
 
             if (!given_offset_time) {
-                int layer = pl_orig.points[i].ring;
                 double yaw_angle = atan2(added_pt.y, added_pt.x) * 57.2957;
 
                 if (is_first[layer]) {
                     yaw_fp[layer] = yaw_angle;
-                    is_first[layer] = false;
+                    is_first[layer] = 0U;
                     added_pt.curvature = 0.0;
-                    yaw_last[layer] = yaw_angle;
                     time_last[layer] = added_pt.curvature;
-                    continue;
-                }
-                // compute offset time
-                if (yaw_angle <= yaw_fp[layer]) {
-                    added_pt.curvature = (yaw_fp[layer] - yaw_angle) / omega_l;
                 } else {
-                    added_pt.curvature = (yaw_fp[layer] - yaw_angle + 360.0) / omega_l;
+                    // compute offset time
+                    if (yaw_angle <= yaw_fp[layer]) {
+                        added_pt.curvature = (yaw_fp[layer] - yaw_angle) / omega_l;
+                    } else {
+                        added_pt.curvature = (yaw_fp[layer] - yaw_angle + 360.0) / omega_l;
+                    }
+                    if (added_pt.curvature < time_last[layer]) {
+                        added_pt.curvature += 360.0 / omega_l;
+                    }
+                    time_last[layer] = added_pt.curvature;
                 }
-                if (added_pt.curvature < time_last[layer]) added_pt.curvature += 360.0 / omega_l;
-
-                yaw_last[layer] = yaw_angle;
-                time_last[layer] = added_pt.curvature;
             }
 
-
-            if (i % point_filter_num == 0 && pl_orig.points[i].ring < N_SCANS) {
+            if (i % point_filter_num == 0) {
                 pl_surf.points.push_back(added_pt);
             }
         }
@@ -234,6 +243,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
         int plsize = pl_orig.points.size();
         pl_surf.reserve(plsize);
         for (int i = 0; i < plsize; i++) {
+            if (!batchlio::ValidScanRing(pl_orig.points[i].ring, N_SCANS)) continue;
             PointType added_pt;
             added_pt.normal_x = 0;
             added_pt.normal_y = 0;
@@ -242,13 +252,13 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
             added_pt.y = pl_orig.points[i].y;
             added_pt.z = pl_orig.points[i].z;
             added_pt.intensity = pl_orig.points[i].intensity;
-            added_pt.curvature = pl_orig.points[i].t / 1e6;  //ns to ms
+            added_pt.curvature = pl_orig.points[i].t * time_unit_scale;
 
             double dist = added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z;
-            if ( dist < blind * blind || dist > det_range * det_range || isnan(added_pt.x) || isnan(added_pt.y) || isnan(added_pt.z))
+            if (!FinitePoint(added_pt) || dist < blind * blind || dist > det_range * det_range)
                 continue;
 
-            if (i % point_filter_num == 0 && pl_orig.points[i].ring < N_SCANS) {
+            if (i % point_filter_num == 0) {
                 pl_surf.points.push_back(added_pt);
             }
         }
@@ -258,6 +268,7 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
         int plsize = pl_orig.points.size();
         pl_surf.reserve(plsize);
         for (int i = 0; i < plsize; i++) {
+            if (!batchlio::ValidScanRing(pl_orig.points[i].ring, N_SCANS)) continue;
             PointType added_pt;
             added_pt.normal_x = 0;
             added_pt.normal_y = 0;
@@ -266,13 +277,15 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
             added_pt.y = pl_orig.points[i].y;
             added_pt.z = pl_orig.points[i].z;
             added_pt.intensity = pl_orig.points[i].intensity;
-            added_pt.curvature = (pl_orig.points[i].timestamp - stamp_to_sec(msg->header.stamp)) * 1000;  //s to ms
+            added_pt.curvature =
+                (pl_orig.points[i].timestamp - stamp_to_sec(msg->header.stamp)) *
+                time_unit_scale;
 
             double dist = added_pt.x * added_pt.x + added_pt.y * added_pt.y + added_pt.z * added_pt.z;
-            if ( dist < blind * blind || dist > det_range * det_range || isnan(added_pt.x) || isnan(added_pt.y) || isnan(added_pt.z))
+            if (!FinitePoint(added_pt) || dist < blind * blind || dist > det_range * det_range)
                 continue;
 
-            if (i % point_filter_num == 0 && pl_orig.points[i].ring < N_SCANS) {
+            if (i % point_filter_num == 0) {
                 pl_surf.points.push_back(added_pt);
             }
         }
@@ -283,76 +296,40 @@ Preprocess::process_cut_frame_pcl2(const sensor_msgs::msg::PointCloud2::ConstSha
 
     sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
 
-    //ms
-    double last_frame_end_time = stamp_to_sec(msg->header.stamp) * 1000;
-    uint valid_num = 0;
-    uint cut_num = 0;
-    uint valid_pcl_size = pl_surf.points.size();
-
-    int required_cut_num = required_frame_num;
-
-    if (scan_count < 20)
-        required_cut_num = 1;
-
-
-    PointCloudXYZI pcl_cut;
-    for (uint i = 1; i < valid_pcl_size; i++) {
-        valid_num++;
-        pl_surf[i].curvature += stamp_to_sec(msg->header.stamp) * 1000 - last_frame_end_time;
-        pcl_cut.push_back(pl_surf[i]);
-
-        if (valid_num == (int((cut_num + 1) * valid_pcl_size / required_cut_num) - 1)) {
-            cut_num++;
-            time_lidar.push_back(last_frame_end_time);
-            PointCloudXYZI::Ptr pcl_temp(new PointCloudXYZI());
-            *pcl_temp = pcl_cut;
-            pcl_out.push_back(pcl_temp);
-            last_frame_end_time += pl_surf[i].curvature;
-            pcl_cut.clear();
-            pcl_cut.reserve(valid_pcl_size * 2 / required_frame_num);
-        }
-    }
+    const int required_cut_num = scan_count < 20 ? 1 : std::max(1, required_frame_num);
+    EmitCutFrames(pl_surf, stamp_to_sec(msg->header.stamp) * 1000.0,
+                  required_cut_num, pcl_out, time_lidar);
 }
 
 void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg)
 {
   pl_surf.clear();
   pl_corn.clear();
-  pl_full.clear();
-  double t1 = omp_get_wtime();
-  int plsize = msg->point_num;
+  const std::size_t plsize = std::min<std::size_t>(msg->point_num, msg->points.size());
 
-  pl_corn.reserve(plsize);
   pl_surf.reserve(plsize);
-  pl_full.resize(plsize);
-
-  for(int i=0; i<N_SCANS; i++)
-  {
-    pl_buff[i].clear();
-    pl_buff[i].reserve(plsize);
-  }
-  uint valid_num = 0;
+  std::size_t valid_num = 0;
   
   
-  for(uint i=1; i<plsize; i++)
+  for(std::size_t i = 0; i < plsize; ++i)
   {
     if((msg->points[i].line < N_SCANS) && ((msg->points[i].tag & 0x30) == 0x10 || (msg->points[i].tag & 0x30) == 0x00))
     {
       valid_num ++;
       if (valid_num % point_filter_num == 0)
       {
-        pl_full[i].x = msg->points[i].x;
-        pl_full[i].y = msg->points[i].y;
-        pl_full[i].z = msg->points[i].z;
-        pl_full[i].intensity = msg->points[i].reflectivity; // z; //
-        pl_full[i].curvature = msg->points[i].offset_time / float(1000000); // use curvature as time of each laser points, curvature unit: ms
-        double dist = pl_full[i].x * pl_full[i].x + pl_full[i].y * pl_full[i].y + pl_full[i].z * pl_full[i].z;
-        if (dist < blind * blind || dist > det_range * det_range) continue;
-        if(((abs(pl_full[i].x - pl_full[i-1].x) > 1e-7) 
-            || (abs(pl_full[i].y - pl_full[i-1].y) > 1e-7)
-            || (abs(pl_full[i].z - pl_full[i-1].z) > 1e-7)))
+        PointType point;
+        point.x = msg->points[i].x;
+        point.y = msg->points[i].y;
+        point.z = msg->points[i].z;
+        point.intensity = msg->points[i].reflectivity;
+        point.curvature = msg->points[i].offset_time / float(1000000);
+        const double dist = point.x * point.x + point.y * point.y + point.z * point.z;
+        if (!FinitePoint(point) || dist < blind * blind ||
+            dist > det_range * det_range) continue;
+        if (pl_surf.empty() || !SameCoordinates(point, pl_surf.back()))
         {
-          pl_surf.push_back(pl_full[i]);
+          pl_surf.push_back(point);
         }
       }
     }
@@ -364,26 +341,18 @@ void Preprocess::oust64_handler(const sensor_msgs::msg::PointCloud2::ConstShared
 {
   pl_surf.clear();
   pl_corn.clear();
-  pl_full.clear();
   pcl::PointCloud<ouster_ros::Point> pl_orig;
   pcl::fromROSMsg(*msg, pl_orig);
-  int plsize = pl_orig.size();
+  const std::size_t plsize = pl_orig.size();
   pl_corn.reserve(plsize);
   pl_surf.reserve(plsize);
   
   
-  double time_stamp = stamp_to_sec(msg->header.stamp);
-  // cout << "===================================" << endl;
-  // printf("Pt size = %d, N_SCANS = %d\r\n", plsize, N_SCANS);
-  for (int i = 0; i < pl_orig.points.size(); i++)
+  for (std::size_t i = 0; i < pl_orig.points.size(); ++i)
   {
-    if (i % point_filter_num != 0) continue;
+    if (i % static_cast<std::size_t>(point_filter_num) != 0 ||
+        !batchlio::ValidScanRing(pl_orig.points[i].ring, N_SCANS)) continue;
 
-    double range = pl_orig.points[i].x * pl_orig.points[i].x + pl_orig.points[i].y * pl_orig.points[i].y + pl_orig.points[i].z * pl_orig.points[i].z;
-    
-    if (range < (blind * blind) || range > det_range * det_range || isnan(pl_orig.points[i].x) || isnan(pl_orig.points[i].y) || isnan(pl_orig.points[i].z)) continue;
-    
-    Eigen::Vector3d pt_vec;
     PointType added_pt;
     added_pt.x = pl_orig.points[i].x;
     added_pt.y = pl_orig.points[i].y;
@@ -394,32 +363,36 @@ void Preprocess::oust64_handler(const sensor_msgs::msg::PointCloud2::ConstShared
     added_pt.normal_z = 0;
     added_pt.curvature = pl_orig.points[i].t * time_unit_scale; // curvature unit: ms
 
+    const double range = added_pt.x * added_pt.x + added_pt.y * added_pt.y +
+                         added_pt.z * added_pt.z;
+    if (!FinitePoint(added_pt) || range < blind * blind ||
+        range > det_range * det_range) continue;
+
     pl_surf.points.push_back(added_pt);
   }
-
+  std::sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
 }
 
 void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
 {
     pl_surf.clear();
     pl_corn.clear();
-    pl_full.clear();
 
     pcl::PointCloud<velodyne_ros::Point> pl_orig;
     pcl::fromROSMsg(*msg, pl_orig);
-    int plsize = pl_orig.points.size();
+    const std::size_t plsize = pl_orig.points.size();
     if (plsize == 0) return;
     pl_surf.reserve(plsize);
     
     /*** These variables only works when no point timestamps given ***/
     double omega_l = 0.361 * SCAN_RATE;       // scan angular velocity
-    std::vector<bool> is_first(N_SCANS,true);
-    std::vector<double> yaw_fp(N_SCANS, 0.0);      // yaw of first scan point
-    std::vector<float> yaw_last(N_SCANS, 0.0);   // yaw of last scan point
-    std::vector<float> time_last(N_SCANS, 0.0);  // last offset time
+    std::vector<std::uint8_t> is_first(static_cast<std::size_t>(N_SCANS), 1U);
+    std::vector<double> yaw_fp(static_cast<std::size_t>(N_SCANS), 0.0);
+    std::vector<float> time_last(static_cast<std::size_t>(N_SCANS), 0.0f);
     /*****************************************************************/
 
-    if (pl_orig.points[plsize - 1].time > 0)
+    if (std::isfinite(pl_orig.points[plsize - 1].time) &&
+        pl_orig.points[plsize - 1].time > 0)
     {
       given_offset_time = true;
     }
@@ -439,8 +412,10 @@ void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::ConstShar
       // }
     }
 
-    for (int i = 0; i < plsize; i++)
+    for (std::size_t i = 0; i < plsize; ++i)
     {
+      const std::size_t layer = pl_orig.points[i].ring;
+      if (!batchlio::ValidScanRing(layer, N_SCANS)) continue;
       PointType added_pt;
       // cout<<"!!!!!!"<<i<<" "<<plsize<<endl;
       
@@ -452,43 +427,33 @@ void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::ConstShar
       added_pt.z = pl_orig.points[i].z;
       added_pt.intensity = pl_orig.points[i].intensity;
       added_pt.curvature = pl_orig.points[i].time * time_unit_scale;  // curvature unit: ms // cout<<added_pt.curvature<<endl;
-      if (i % point_filter_num != 0 || std::isnan(added_pt.x) || std::isnan(added_pt.y) || std::isnan(added_pt.z)) continue;
+      if (i % static_cast<std::size_t>(point_filter_num) != 0 ||
+          !FinitePoint(added_pt)) continue;
 
       if (!given_offset_time)
       {
-        // int unit_size = plsize / 16;
-        // int layer = i / unit_size; // pl_orig.points[i].ring;
-        // cout << "check layer:" << unit_size << ";" << i << ";" << layer << endl;
-        int layer = 0;
         double yaw_angle = atan2(added_pt.y, added_pt.x) * 57.2957;
 
         if (is_first[layer])
         {
-          // printf("layer: %d; is first: %d", layer, is_first[layer]);
             yaw_fp[layer]=yaw_angle;
-            is_first[layer]=false;
+            is_first[layer]=0U;
             added_pt.curvature = 0.0;
-            yaw_last[layer]=yaw_angle;
             time_last[layer]=added_pt.curvature;
-            continue;
         }
-
-        // compute offset time
-        if (yaw_angle < yaw_fp[layer])
+        else if (yaw_angle < yaw_fp[layer])
         {
           added_pt.curvature = (yaw_fp[layer]-yaw_angle) / omega_l;
-          // added_pt.curvature = (yaw_angle + 360.0 - yaw_fp[layer]) / omega_l;
         }
         else
         {
           added_pt.curvature = (yaw_fp[layer]-yaw_angle+360.0) / omega_l;
-          // added_pt.curvature = (yaw_angle-yaw_fp[layer]) / omega_l;
         }
 
-        // if (added_pt.curvature < time_last[layer])  added_pt.curvature+=360.0/omega_l;
-
-        // yaw_last[layer] = yaw_angle;
-        // time_last[layer]=added_pt.curvature;
+        if (!is_first[layer]) {
+          if (added_pt.curvature < time_last[layer]) added_pt.curvature += 360.0 / omega_l;
+          time_last[layer] = added_pt.curvature;
+        }
       }
 
       // if (i % point_filter_num == 0 && !std::isnan(added_pt.x) && !std::isnan(added_pt.y) && !std::isnan(added_pt.z))
@@ -501,53 +466,43 @@ void Preprocess::velodyne_handler(const sensor_msgs::msg::PointCloud2::ConstShar
         }
       }
     }
-    
+    std::sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
 }
 
 void Preprocess::hesai_handler(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
 {
     pl_surf.clear();
     pl_corn.clear();
-    pl_full.clear();
 
     pcl::PointCloud<hesai_ros::Point> pl_orig;
     pcl::fromROSMsg(*msg, pl_orig);
-    int plsize = pl_orig.points.size();
+    const std::size_t plsize = pl_orig.points.size();
     if (plsize == 0) return;
     pl_surf.reserve(plsize);
     
     /*** These variables only works when no point timestamps given ***/
     double omega_l = 0.361 * SCAN_RATE;       // scan angular velocity
-    std::vector<bool> is_first(N_SCANS,true);
-    std::vector<double> yaw_fp(N_SCANS, 0.0);      // yaw of first scan point
-    std::vector<float> yaw_last(N_SCANS, 0.0);   // yaw of last scan point
-    std::vector<float> time_last(N_SCANS, 0.0);  // last offset time
+    std::vector<std::uint8_t> is_first(static_cast<std::size_t>(N_SCANS), 1U);
+    std::vector<double> yaw_fp(static_cast<std::size_t>(N_SCANS), 0.0);
+    std::vector<float> time_last(static_cast<std::size_t>(N_SCANS), 0.0f);
     /*****************************************************************/
 
-    if (pl_orig.points[plsize - 1].timestamp > 0)
+    if (std::isfinite(pl_orig.points[plsize - 1].timestamp) &&
+        pl_orig.points[plsize - 1].timestamp > 0)
     {
       given_offset_time = true;
     }
     else
     {
       given_offset_time = false;
-      double yaw_first = atan2(pl_orig.points[0].y, pl_orig.points[0].x) * 57.29578;
-      double yaw_end  = yaw_first;
-      int layer_first = pl_orig.points[0].ring;
-      for (uint i = plsize - 1; i > 0; i--)
-      {
-        if (pl_orig.points[i].ring == layer_first)
-        {
-          yaw_end = atan2(pl_orig.points[i].y, pl_orig.points[i].x) * 57.29578;
-          break;
-        }
-      }
     }
 
     double time_head = pl_orig.points[0].timestamp;
     
-    for (int i = 0; i < plsize; i++)
+    for (std::size_t i = 0; i < plsize; ++i)
     {
+      const std::size_t layer = pl_orig.points[i].ring;
+      if (!batchlio::ValidScanRing(layer, N_SCANS)) continue;
       PointType added_pt;
       // cout<<"!!!!!!"<<i<<" "<<plsize<<endl;
       
@@ -561,22 +516,16 @@ void Preprocess::hesai_handler(const sensor_msgs::msg::PointCloud2::ConstSharedP
       added_pt.curvature = (pl_orig.points[i].timestamp - time_head) * time_unit_scale;  // curvature unit: ms // cout<<added_pt.curvature<<endl;
       if (!given_offset_time)
       {
-        int layer = pl_orig.points[i].ring;
         double yaw_angle = atan2(added_pt.y, added_pt.x) * 57.2957;
 
         if (is_first[layer])
         {
-          // printf("layer: %d; is first: %d", layer, is_first[layer]);
             yaw_fp[layer]=yaw_angle;
-            is_first[layer]=false;
+            is_first[layer]=0U;
             added_pt.curvature = 0.0;
-            yaw_last[layer]=yaw_angle;
             time_last[layer]=added_pt.curvature;
-            continue;
         }
-
-        // compute offset time
-        if (yaw_angle <= yaw_fp[layer])
+        else if (yaw_angle <= yaw_fp[layer])
         {
           added_pt.curvature = (yaw_fp[layer]-yaw_angle) / omega_l;
         }
@@ -585,13 +534,13 @@ void Preprocess::hesai_handler(const sensor_msgs::msg::PointCloud2::ConstSharedP
           added_pt.curvature = (yaw_fp[layer]-yaw_angle+360.0) / omega_l;
         }
 
-        if (added_pt.curvature < time_last[layer])  added_pt.curvature+=360.0/omega_l;
-
-        yaw_last[layer] = yaw_angle;
-        time_last[layer]=added_pt.curvature;
+        if (!is_first[layer]) {
+          if (added_pt.curvature < time_last[layer]) added_pt.curvature += 360.0 / omega_l;
+          time_last[layer]=added_pt.curvature;
+        }
       }
 
-      if (i % point_filter_num == 0 && !std::isnan(added_pt.x) && !std::isnan(added_pt.y) && !std::isnan(added_pt.z))
+      if (i % static_cast<std::size_t>(point_filter_num) == 0 && FinitePoint(added_pt))
       {
         if(added_pt.x*added_pt.x+added_pt.y*added_pt.y+added_pt.z*added_pt.z > (blind * blind)
         &&added_pt.x*added_pt.x+added_pt.y*added_pt.y+added_pt.z*added_pt.z < (det_range * det_range))
@@ -600,13 +549,13 @@ void Preprocess::hesai_handler(const sensor_msgs::msg::PointCloud2::ConstSharedP
         }
       }
     }
-    
+    std::sort(pl_surf.points.begin(), pl_surf.points.end(), time_list_cut_frame);
 }
 
 void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &types)
 {
   int plsize = pl.size();
-  int plsize2;
+  std::size_t plsize2;
   if(plsize == 0)
   {
     printf("something wrong\n");
@@ -614,10 +563,12 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
   }
   uint head = 0;
 
-  while(types[head].range < blind)
+  if (types.size() < static_cast<std::size_t>(plsize)) return;
+  while(head < static_cast<std::size_t>(plsize) && types[head].range < blind)
   {
     head++;
   }
+  if (head >= static_cast<std::size_t>(plsize)) return;
 
   // Surf
   plsize2 = (plsize > group_size) ? (plsize - group_size) : 0;
@@ -630,7 +581,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
   int last_state = 0;
   int plane_type;
 
-  for(uint i=head; i<plsize2; i++)
+  for(std::size_t i = head; i < plsize2; ++i)
   {
     if(types[i].range < blind)
     {
@@ -684,7 +635,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
   }
 
   plsize2 = plsize > 3 ? plsize - 3 : 0;
-  for(uint i=head+3; i<plsize2; i++)
+  for(std::size_t i = head + 3U; i < plsize2; ++i)
   {
     if(types[i].range<blind || types[i].ftype>=Real_Plane)
     {
@@ -697,7 +648,8 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
     }
 
     Eigen::Vector3d vec_a(pl[i].x, pl[i].y, pl[i].z);
-    Eigen::Vector3d vecs[2];
+    Eigen::Vector3d vecs[2] = {Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
+    bool neighbor_valid[2] = {true, true};
 
     for(int j=0; j<2; j++)
     {
@@ -709,6 +661,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
 
       if(types[i+m].range < blind)
       {
+        neighbor_valid[j] = false;
         if(types[i].range > inf_bound)
         {
           types[i].edj[j] = Nr_inf;
@@ -722,8 +675,13 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
 
       vecs[j] = Eigen::Vector3d(pl[i+m].x, pl[i+m].y, pl[i+m].z);
       vecs[j] = vecs[j] - vec_a;
-      
-      types[i].angle[j] = vec_a.dot(vecs[j]) / vec_a.norm() / vecs[j].norm();
+
+      const double denominator = vec_a.norm() * vecs[j].norm();
+      if (!(denominator > 0.0)) {
+        neighbor_valid[j] = false;
+        continue;
+      }
+      types[i].angle[j] = vec_a.dot(vecs[j]) / denominator;
       if(types[i].angle[j] < jump_up_limit)
       {
         types[i].edj[j] = Nr_180;
@@ -734,7 +692,11 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
       }
     }
 
-    types[i].intersect = vecs[Prev].dot(vecs[Next]) / vecs[Prev].norm() / vecs[Next].norm();
+    if (!neighbor_valid[Prev] || !neighbor_valid[Next]) continue;
+
+    const double intersect_denominator = vecs[Prev].norm() * vecs[Next].norm();
+    if (!(intersect_denominator > 0.0)) continue;
+    types[i].intersect = vecs[Prev].dot(vecs[Next]) / intersect_denominator;
     if(types[i].edj[Prev]==Nr_nor && types[i].edj[Next]==Nr_zero && types[i].dista>0.0225 && types[i].dista>4*types[i-1].dista)
     {
       if(types[i].intersect > cos160)
@@ -781,7 +743,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
 
   plsize2 = plsize-1;
   double ratio;
-  for(uint i=head+1; i<plsize2; i++)
+  for(std::size_t i = head + 1U; i < plsize2; ++i)
   {
     if(types[i].range<blind || types[i-1].range<blind || types[i+1].range<blind)
     {
@@ -820,7 +782,7 @@ void Preprocess::give_feature(pcl::PointCloud<PointType> &pl, vector<orgtype> &t
   }
 
   int last_surface = -1;
-  for(uint j=head; j<plsize; j++)
+  for(std::size_t j = head; j < static_cast<std::size_t>(plsize); ++j)
   {
     if(types[j].ftype==Poss_Plane || types[j].ftype==Real_Plane)
     {
@@ -877,7 +839,10 @@ int Preprocess::plane_judge(const PointCloudXYZI &pl, vector<orgtype> &types, ui
   group_dis = group_dis * group_dis;
   // i_nex = i_cur;
 
-  double two_dis;
+  double two_dis = 0.0;
+  vx = 0.0;
+  vy = 0.0;
+  vz = 0.0;
   vector<double> disarr;
   disarr.reserve(20);
 
@@ -933,7 +898,8 @@ int Preprocess::plane_judge(const PointCloudXYZI &pl, vector<orgtype> &types, ui
   }
 
 
-  if((two_dis*two_dis/leng_wid) < p2l_ratio)
+  if (!(two_dis > 0.0) ||
+      (leng_wid > 0.0 && (two_dis * two_dis / leng_wid) < p2l_ratio))
   {
     curr_direct.setZero();
     return 0;

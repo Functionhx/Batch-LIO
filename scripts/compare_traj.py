@@ -60,16 +60,12 @@ def last_timing(node_log):
 
 
 def diff_vs_base(rows, base_rows):
-    """Per-frame |Δpos| mean/max, aligned by index (same bag => same frames)."""
-    n = min(len(rows), len(base_rows))
-    if n == 0:
-        return None
-    s = mx = 0.0
-    for i in range(n):
-        d = math.dist(rows[i][1], base_rows[i][1])
-        s += d
-        mx = max(mx, d)
-    return s / n, mx, n
+    """Match identical logged timestamps so a dropped frame cannot shift the rest."""
+    positions = dict(base_rows)
+    distances = [math.dist(point, positions[t]) for t, point in rows if t in positions]
+    if not distances:
+        raise ValueError("No common timestamps in the two trajectories")
+    return sum(distances) / len(distances), max(distances), len(distances)
 
 
 def main():
@@ -93,9 +89,10 @@ def main():
     else:
         print("  timing            : (not found)")
     if base:
-        d = diff_vs_base(rows, read_pos(base))
+        base_rows = read_pos(base)
+        d = diff_vs_base(rows, base_rows)
         if d:
-            print(f"  vs baseline       : mean|Δpos|={d[0]:.4f} m  max|Δpos|={d[1]:.4f} m  (n={d[2]})")
+            print(f"  vs baseline       : mean|Δpos|={d[0]:.4f} m  max|Δpos|={d[1]:.4f} m  (matched={d[2]}, run={len(rows)}, baseline={len(base_rows)})")
     print()
 
 

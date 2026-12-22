@@ -1,220 +1,140 @@
-<div align="center">
+<p align="center">
+  <a href="docs/assets/batch-lio.mp4"><img width="100%" src="docs/assets/outdoor-run.webp" alt="Batch-LIO tracks a run down a passage between buildings, turns at the far end and returns along the orange path."></a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
-  <img src="docs/assets/hero-light.svg" alt="Batch-LIO: one EKF update per 1 ms window" width="100%">
-</picture>
+<p align="center">
+  <a href="README.md">中文</a> · <b>English</b> · <a href="docs/assets/batch-lio.mp4">▶ Demo</a> · <a href="#quick-start">Quick start</a> · <a href="#performance">Results</a>
+</p>
 
-<br>
+# One update per millisecond
 
-# Same accuracy. A quarter of the compute.
+Follow a Livox Avia down a passage between buildings, around a tight turn and back to the start. The blue cloud shows the registered laser returns. The orange line traces the trajectory estimated by **Batch-LIO**.
 
-**Batch‑LIO** changes how often Point‑LIO updates the filter:<br>
-instead of updating point by point, it updates once per **millisecond** batch.
+Batch-LIO is a CPU-only LiDAR-inertial odometry system. It groups laser returns into 1 ms windows and runs a single filter update for each group. On an indoor HILTI 2021 run, the optional representative map cut mean frame time from **7.98 ms in point-wise mode to 1.86 ms**.
 
-<br>
+> **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
-[![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-22314E?style=for-the-badge&logo=ros&logoColor=white)](#-up-and-running-in-three-minutes)
-[![ROS 2 Jazzy](https://img.shields.io/badge/ROS_2-Jazzy-22314E?style=for-the-badge&logo=ros&logoColor=white)](docker/README.md)
-[![colcon test](https://img.shields.io/badge/tests-passing-3fb950?style=for-the-badge)](#-engineered-to-be-trusted)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0969da?style=for-the-badge)](LICENSE)
+## Performance
 
-<a href="README.md">中文</a> · <b>English</b>
+<img src="docs/assets/hilti.svg" width="100%" alt="All 889 poses matched ground truth on HILTI 2021 UZH Run 2. Point-wise, default batch and representative modes took 7.98, 6.39 and 1.86 ms per frame.">
 
-</div>
+**One route, three modes.** All three processed 889 frames on this 77 m indoor traverse. The right panel overlays the representative map trajectory in teal on ground truth in orange. A white dot indicates the direction of travel.
 
-<br>
+The default keeps the original map. The optional representative map retains a few measured points per voxel to speed up neighbor searches. The **4.3×** speedup compares mean frame time in representative and point-wise modes in one ROS 2 Jazzy Docker run at 4× playback.
 
-<table>
-<tr>
-<td align="center" width="25%">
-<h1>4.7×</h1>
-<b>less compute per frame</b><br>
-<sub>at most; 100 Hz high‑dynamic sequence</sub>
-</td>
-<td align="center" width="25%">
-<h1>0.03 %</h1>
-<b>deviation from baseline</b><br>
-<sub>103 m building traverse, 3.1 cm mean</sub>
-</td>
-<td align="center" width="25%">
-<h1>3.6×</h1>
-<b>lower loop‑closure error</b><br>
-<sub>outdoor_run: 7.3 cm → 2.0 cm</sub>
-</td>
-<td align="center" width="25%">
-<h1>100 %</h1>
-<b>falls back to the original</b><br>
-<sub><code>batch_dt = 0</code> is bit‑exact Point‑LIO</sub>
-</td>
-</tr>
-</table>
+[Ground-truth results and reproduction](docs/CPU_BENCHMARK.md) · [Release notes](CHANGELOG.md)
 
----
+<details>
+<summary><b>Earlier Avia benchmarks and ablations</b></summary>
 
-## One idea: change the update granularity
+<img src="docs/assets/speed-en.svg" width="100%" alt="Mean frame time fell from 2.56 to 0.54 ms on outdoor_run, 12.42 to 3.51 ms on quick-shack, and 16.21 to 4.56 ms on HKU_MB.">
 
-Point‑LIO showed that updating **point by point** lets LiDAR‑inertial odometry keep up with the
-most aggressive motion. The price is thousands of tiny filter updates in every frame.
+Each pair of bars uses that sequence’s point-wise time as 100%. Shorter is faster. The first two runs used the same ROS 2 Humble binary in point-wise and 1 ms batch modes. The third used ROS 1. All ran on a 32-core x86_64 CPU.
 
-Batch‑LIO starts from a simple question: **how far can a robot move in one millisecond?**
+- **Trajectory** · On the 103 m HKU_MB traverse, the batch and point-wise trajectories differed by 3.1 cm on average. These sequences have no external ground truth, so this measures agreement between modes.
+- **Window size** · On quick-shack, 1–2 ms windows balanced speed and trajectory agreement. Longer windows can introduce drift under fast motion.
+- **Threading** · On ROS 1 quick-shack, OpenMP cut 1 ms batch processing from 6.72 to 3.35 ms per frame. It slowed down point-wise processing.
+- **Loop closure** · The reduction in start-to-end distance on ROS 1 outdoor_run did not consistently reproduce on ROS 2.
 
-Our answer: not far, so the motion inside that millisecond can be **compensated first** and the
-update done **once**. Each point is de‑skewed to the end of its window, all residuals are stacked
-into a single EKF update, and with fewer updates and larger batches, multi‑core parallelism finally
-pays off.
+[ROS 2 results](docs/RESULTS_ROS2.md) · [ROS 1 results and ablations](docs/RESULTS.md) · [Scripts](scripts/)
+
+</details>
+
+## Inside a millisecond
+
+<img src="docs/assets/timing.svg" width="100%" alt="Illustration of point-wise updates above and one joint update per 1 ms window below.">
+
+Both rows show the same example stream of laser returns. Each orange tick marks a point-wise update. Each blue window groups returns for a joint update. Individual timestamps still drive motion compensation.
+
+1. **Group** points by acquisition time and choose the end of the window as the reference.
+2. **De-skew** each point to that reference using the IMU-propagated motion estimate.
+3. **Update** the filter once with the stacked residuals. OpenMP can parallelize the neighbor searches and plane fits.
+
+<details>
+<summary>View the data flow</summary>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
-  <img src="docs/assets/pipeline-light.svg" alt="Batch-LIO pipeline" width="100%">
+  <img src="docs/assets/pipeline-light.svg" width="100%" alt="Grouping, de-skew, neighborhood search, joint update and map insertion">
 </picture>
 
-<table>
-<tr>
-<td width="33%" valign="top">
-
-#### ⏱ Millisecond windows
-Points are grouped by time, not by identical timestamp.
-The window length is tunable; a sweep shows 1–2 ms works best.
-
-</td>
-<td width="33%" valign="top">
-
-#### 🌀 In‑window de‑skew
-Every point is compensated to the window end using the filter's own angular and linear velocity.
-The transform is checked twice: by unit tests and by an amplification experiment.
-
-</td>
-<td width="33%" valign="top">
-
-#### ⚡ Batching enables parallelism
-Multithreading makes point‑wise mode **slower**. After batching, it makes the pipeline
-**2× faster**. The speedup comes from the architecture, not from tuning.
-
-</td>
-</tr>
-</table>
-
----
-
-## 📈 Performance
-
-<p align="center">
-  <img src="docs/figures/fig1_speedup.png" width="48%" alt="Per-frame compute">
-  &nbsp;
-  <img src="docs/figures/fig2_omp_causality.png" width="48%" alt="Batch enables parallelism">
-</p>
-
-| Sequence | Scene | Point‑LIO | **Batch‑LIO** | Gain |
-|---|---|---:|---:|:---:|
-| **outdoor_run** | 100 Hz high‑dynamic outdoor loop | 2.56 ms | **0.54 ms** | **4.7×** |
-| **HKU_MB** | 260 s building traverse, 103 m | 16.21 ms | **4.56 ms** | **3.6×** |
-| **quick‑shack** | handheld indoor loop | 12.42 ms | **3.51 ms** | **3.5×** |
-
-<sub>Average compute per frame; lower is better. CPU only, 32‑core x86_64. Full data: [ROS 1](docs/RESULTS.md) · [ROS 2](docs/RESULTS_ROS2.md).</sub>
-
-<details>
-<summary><b>Trajectory agreement, window sweep and ablations</b></summary>
-
-<br>
-
-**Trajectory agreement**
-
-| Sequence | Metric | Point‑LIO | Batch‑LIO |
-|---|---|---:|---:|
-| HKU_MB (103 m) | mean deviation from baseline | — | 0.031 m |
-| outdoor_run (loop) | start‑to‑end closure | 0.073 m | **0.020 m**¹ |
-| quick‑shack (loop) | start‑to‑end closure | 0.072 m | **0.053 m** |
-
-<sub>¹ ROS 1 result. On the ROS 2 rerun the same sequence gave 0.085 m (0.079 m with de‑skew off), so the closure advantage did not reproduce consistently; see [`RESULTS_ROS2.md`](docs/RESULTS_ROS2.md).</sub>
-
-**Window length**: from 0.5 to 2 ms the trajectory matches the baseline at 1.7–2.8× the speed; from 5 ms up the constant‑velocity assumption breaks down and drift grows noticeably.
-
-<img src="docs/figures/fig4_batchdt_sweep.png" width="60%" alt="batch_dt sweep">
-
-**De‑skew amplification**: with the window stretched to 20 ms, drift is 7.59 m with de‑skew off and 0.51 m with it on.
-
-**Odometry rate**: publishing per window gives about 913 Hz. Point‑LIO publishes at about 10 Hz per frame, or about 6.7 kHz per point.
-
 </details>
 
----
+## Quick start
 
-## 🚀 Up and running in three minutes
+**Watch without ROS** · [Download the demo](docs/assets/batch-lio.mp4). The accelerated flyover shows the odometry trace on the accumulated registered cloud from `outdoor_run`, colored by height.
+
+**Have a ROS 2 bag?** Build from the repository root. The image builds Batch-LIO and a pinned Livox driver, then runs the CPU unit tests.
 
 ```bash
-# Build: livox_ros_driver2 and Batch-LIO as sibling packages in one workspace
-mkdir -p ~/batch_lio_ws/src && cd ~/batch_lio_ws/src
-ln -sfn /path/to/livox_ros_driver2 livox_ros_driver2
-ln -sfn /path/to/Batch-LIO         batch_lio
-source /opt/ros/humble/setup.bash && cd .. && colcon build --symlink-install
-
-# Run with multithreading on: the configuration used in the performance table
-source install/setup.bash
-ros2 run batch_lio batchlio_mapping --ros-args \
-  --params-file $(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml \
-  -p batch_omp:=true
-ros2 bag play <your_avia_bag>          # in a second terminal
+docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
 ```
 
-Odometry is published on `/aft_mapped_to_init`. Supports Livox Avia / Horizon, Ouster‑64 and Velodyne‑16.
-ROS 1 bags convert in one step with [`scripts/convert_bag.py`](scripts/convert_bag.py). To launch with RViz: `ros2 launch batch_lio mapping_avia.launch.py`.
+Mount the Avia bag directory containing `metadata.yaml` to check registered points, path and odometry.
 
-**Three parameters are all you need:**
+```bash
+BAG="$HOME/batch_lio_ws/bags/quick-shack"
+docker run --rm --network none -v "$BAG:/bag:ro" -e BATCH_LIO_BAG=/bag \
+  batch-lio:jazzy bash -c 'colcon test --packages-select batch_lio --return-code-on-test-failure && colcon test-result --verbose'
+```
 
-| Parameter | Default | |
-|---|---|---|
-| `batch_dt` | `0.001` | window length in seconds; `0` gives the original Point‑LIO |
-| `batch_omp` | `false` | multithreaded point matching |
-| `batch_deskew` | `true` | in‑window motion de‑skew |
-
----
-
-## 🛡 Engineered to be trusted
-
-- **Switch back to the original at any time**: at `batch_dt = 0` the trajectory is **bit‑exact** with Point‑LIO, so every speedup can be checked against the original;
-- **Multithreading doesn't change results**: OpenMP on or off gives bit‑identical trajectories;
-- **Tests**: 5 gtests on the de‑skew transform, plus an end‑to‑end test that plays a real bag and checks that odometry comes out;
-- **Across ROS versions**: native ROS 2 Humble, a [Docker image](docker/README.md) for Jazzy, and the ROS 1 version archived at the `ros1-noetic` tag;
-- **Reproducible**: the A/B, sweep and ablation scripts are all in [`scripts/`](scripts/).
-
----
-
-## 🗺 What's next
-
-| | |
-|:-:|---|
-| 🤖 | **Edge deployment**: bring‑up on NVIDIA Jetson hardware, with full latency, power and thermal reports |
-| 🎯 | **Ground‑truth evaluation**: ATE / RPE on public datasets with ground truth |
-| ⚙️ | **More speed**: adopt Small Point‑LIO ideas on the CPU and explore a GPU‑resident map |
-
----
+[Docker guide and input requirements](docker/README.md) · [Outdoor RViz2 view](docker/README.md#outdoor-demo-view) · [ROS 1 bag converter](scripts/convert_bag.py)
 
 <details>
-<summary><b>About the numbers</b></summary>
+<summary><b>Run RViz2 on ROS 2 Humble</b></summary>
 
-<br>
+Start with Ubuntu 22.04, ROS 2 Humble Desktop, PCL, Eigen, colcon and the ROS pcl_conversions package. From the repository root, run the following.
 
-- The baseline is Point‑LIO on the same bags with the same parameters; on ROS 2 the baseline is `batch_dt = 0` in the same binary.
-- These sequences have no ground truth: "deviation" means agreement with the Point‑LIO trajectory, and "closure" means the start‑to‑end distance on loop sequences.
-- The test machine is a 32‑core x86_64; other platforms need to be measured again.
-- The gain is compute efficiency, not odometry bandwidth: batching reduces the number of updates.
-- This project reproduces innovation #1 of Point‑LIWO and does not include wheel odometry.
+```bash
+source /opt/ros/humble/setup.bash
+mkdir -p ~/batch_lio_ws/src
+ln -s "$PWD" ~/batch_lio_ws/src/batch_lio
+cd ~/batch_lio_ws
+git clone https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2.git src/livox_ros_driver2
+git -C src/livox_ros_driver2 checkout --detach 524e14a1ec714e427bde729a8f869bb7acd8507d
+colcon build --symlink-install --packages-up-to batch_lio
+source install/setup.bash
+ros2 launch batch_lio mapping_avia.launch.py
+```
+
+In another terminal, play the bag.
+
+```bash
+source ~/batch_lio_ws/install/setup.bash
+ros2 bag play ~/batch_lio_ws/bags/quick-shack --topics /livox/lidar /livox/imu
+```
+
+RViz2 displays colored scans from `/cloud_registered`, the yellow trail from `/path` and the current pose from `/aft_mapped_to_init`. If the view is empty, check the fixed frame `camera_init`, then the topics, extrinsics and IMU units in the [Avia config](config/avia.yaml).
 
 </details>
 
-## Acknowledgements
+### Switch modes
 
-Batch‑LIO is built on **[Point‑LIO](https://github.com/hku-mars/Point-LIO)** from HKU MARS Lab.
-The batch‑update idea comes from the USTC undergraduate thesis *《高带宽轮式激光惯性里程计》*
-(Point‑LIWO) by 张昊鹏. De‑skew follows the FAST‑LIO / sr_lio motion‑compensation convention.
-If you use this project, please cite Point‑LIO and FAST‑LIO.
+| Parameter | Default | Purpose |
+|---|---:|---|
+| `batch_dt` | `0.001` | Window in seconds. Use `0.0` for the point-wise control |
+| `map_backend` | `original_cpu` | Try `representative_cpu` for up to four representative points per voxel by default |
+| `batch_omp` | `false` | Enable OpenMP point matching |
+| `batch_deskew` | `true` | Compensate for motion within each window |
+| `publish.path_max_poses` | `4096` | Limit RViz path history. Use `0` to retain all poses |
 
-Licensed under [MIT](LICENSE); parts derived from Point‑LIO, LOAM and Livox keep their BSD‑3 notices.
+Try the representative map in a sourced workspace. To enable OpenMP, add `-p batch_omp:=true`.
 
-<div align="center">
-<br>
-<sub>If Batch‑LIO helps you, a ⭐ is always appreciated.</sub>
-</div>
+```bash
+ros2 run batch_lio batchlio_mapping --ros-args \
+  --params-file "$(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml" \
+  -p map_backend:=representative_cpu \
+  -p representative_prune_radius:=150.0 -p representative_prune_interval:=50
+```
+
+## Development
+
+[Release status](docs/ROADMAP.md) · [Roadmap #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU optimizations #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [Mapping and matching #7](https://github.com/Functionhx/Batch-LIO/issues/7)
+
+The main branch runs on CPU. The [CUDA prototype #6](https://github.com/Functionhx/Batch-LIO/issues/6) and [Jetson validation #8](https://github.com/Functionhx/Batch-LIO/issues/8) are tracked separately. The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
+
+## Credits and license
+
+Batch-LIO builds on [Point-LIO](https://github.com/hku-mars/Point-LIO) from HKU MARS. The batch update comes from Haopeng Zhang’s undergraduate thesis at USTC, *高带宽轮式激光惯性里程计* (Point-LIWO). This project reproduces the LiDAR batching contribution and omits wheel odometry. Motion compensation follows FAST-LIO and sr_lio. Please cite Point-LIO and FAST-LIO in research use.
+
+[MIT license](LICENSE). Portions derived from Point-LIO, LOAM and Livox retain their BSD-3 notices.

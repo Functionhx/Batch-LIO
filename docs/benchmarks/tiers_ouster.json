@@ -1,0 +1,73 @@
+{
+  "dataset": "tiers_ouster",
+  "rate": 1.0,
+  "ros": "jazzy",
+  "mapper_sha256": "d581fc2c934b2edadd21274949e39406634a2df4f18a89e8aa18000254a5cdd2",
+  "runs": [
+    {
+      "profile": "point",
+      "parameters": [
+        "batch_dt:=0.0"
+      ],
+      "frames": 443,
+      "matched": 443,
+      "cpu_pct": 38.78,
+      "rss_mib": 96.64,
+      "ate_m": 0.18198310088108272,
+      "rpe_1s_m": 0.08919303342396277,
+      "mean_ms": 35.8838,
+      "p50_ms": 33.33,
+      "p95_ms": 52.758,
+      "p99_ms": 54.1908
+    },
+    {
+      "profile": "batch",
+      "parameters": [
+        "batch_dt:=0.001"
+      ],
+      "frames": 443,
+      "matched": 443,
+      "cpu_pct": 34.02,
+      "rss_mib": 98.75,
+      "ate_m": 0.18669478041336993,
+      "rpe_1s_m": 0.0936317690801288,
+      "mean_ms": 32.4799,
+      "p50_ms": 30.3698,
+      "p95_ms": 47.9009,
+      "p99_ms": 49.5152
+    },
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 443,
+      "matched": 443,
+      "cpu_pct": 11.53,
+      "rss_mib": 100.43,
+      "ate_m": 0.18546261498685826,
+      "rpe_1s_m": 0.09265050686471035,
+      "mean_ms": 7.3135,
+      "p50_ms": 7.2629,
+      "p95_ms": 8.0502,
+      "p99_ms": 8.8231
+    }
+  ],
+  "note": "The batch profile was replayed separately to avoid a concurrent job. Only the isolated run is included.",
+  "initialization_progress": [
+    "0.0 %",
+    "11.0 %",
+    "23.0 %",
+    "36.0 %",
+    "48.0 %",
+    "61.0 %",
+    "73.0 %",
+    "86.0 %",
+    "98.0 %",
+    "100.0 %"
+  ],
+  "timestamps_sha256": "e32c5d621a263d3909ab9ff277e4d52bafd7a7ea429ffa540cc440758000cb52"
+}
