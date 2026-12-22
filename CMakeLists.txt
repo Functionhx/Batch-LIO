@@ -9,7 +9,8 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-unused-but-set-variable)
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-unused-parameter;-Wno-unused-but-set-variable>")
+option(BATCH_LIO_ENABLE_CUDA "Build the experimental CUDA map and measurement reduction" OFF)
 
 add_definitions(-DROOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/\")
 
@@ -63,11 +64,21 @@ add_executable(batchlio_mapping
   src/preprocess.cpp
   src/Estimator.cpp
   src/IMU_Processing.cpp
+  src/sparse_gicp.cpp
   src/stage_profiler.cpp)
 target_link_libraries(batchlio_mapping
   ${PCL_LIBRARIES} Eigen3::Eigen OpenMP::OpenMP_CXX)
 ament_target_dependencies(batchlio_mapping
   rclcpp sensor_msgs nav_msgs geometry_msgs visualization_msgs tf2 tf2_ros pcl_conversions livox_ros_driver2)
+
+if(BATCH_LIO_ENABLE_CUDA)
+  enable_language(CUDA)
+  add_library(batch_lio_cuda STATIC src/cuda/cuda_representative_ivox.cu)
+  set_target_properties(batch_lio_cuda PROPERTIES CUDA_STANDARD 14 CUDA_STANDARD_REQUIRED ON)
+  target_sources(batchlio_mapping PRIVATE src/cuda/measurement_bridge.cpp)
+  target_compile_definitions(batchlio_mapping PRIVATE BATCH_LIO_ENABLE_CUDA=1)
+  target_link_libraries(batchlio_mapping batch_lio_cuda)
+endif()
 
 install(TARGETS batchlio_mapping
   DESTINATION lib/${PROJECT_NAME})
@@ -77,7 +88,16 @@ install(DIRECTORY launch config rviz_cfg
 
 # ---- unit tests and optional Avia replay ----
 if(BUILD_TESTING)
+  if(BATCH_LIO_ENABLE_CUDA)
+    add_executable(test_cuda_map test/test_cuda_representative_ivox.cpp)
+    target_link_libraries(test_cuda_map batch_lio_cuda)
+    add_test(NAME cuda_map COMMAND test_cuda_map)
+    set_tests_properties(cuda_map PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_sparse_gicp test/test_sparse_gicp.cpp src/sparse_gicp.cpp)
+  target_link_libraries(test_sparse_gicp Eigen3::Eigen)
+
   ament_add_gtest(test_deskew test/test_deskew.cpp)
   target_include_directories(test_deskew PRIVATE ${EIGEN3_INCLUDE_DIR} src)
   target_link_libraries(test_deskew Eigen3::Eigen)
@@ -115,6 +135,9 @@ if(BUILD_TESTING)
     test/test_stage_profiler.cpp src/stage_profiler.cpp)
   target_include_directories(test_stage_profiler PRIVATE include)
   target_link_libraries(test_stage_profiler OpenMP::OpenMP_CXX)
+
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME jetson_telemetry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_jetson_telemetry.py)
 
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_smoke.py TIMEOUT 180)

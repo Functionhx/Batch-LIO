@@ -1,0 +1,306 @@
+{
+  "dataset": "hilti2021",
+  "rate": 4.0,
+  "ros": "jazzy",
+  "mapper_sha256": "bc1f01c1b37d0e54e8eb3b0ca708d4c90945a109ab6fe2445b9d4f0687767491",
+  "runs": [
+    {
+      "profile": "sparse_gicp",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "sparse_gicp:=true"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 9.39,
+      "rss_mib": 70.25,
+      "ate_m": 0.2211215336187198,
+      "rpe_1s_m": 0.08465815925436677,
+      "mean_ms": 1.8694,
+      "p50_ms": 1.9092,
+      "p95_ms": 2.9093,
+      "p99_ms": 3.2037,
+      "lidar_to_odom_ms": [
+        3.7504,
+        7.3662,
+        10.6185
+      ],
+      "map_counters": {
+        "gicp_matches": 2806,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26556,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 9.39,
+      "rss_mib": 71.02,
+      "ate_m": 0.2173511634101915,
+      "rpe_1s_m": 0.08381323936740993,
+      "mean_ms": 1.8445,
+      "p50_ms": 1.8871,
+      "p95_ms": 2.8398,
+      "p99_ms": 3.1067,
+      "lidar_to_odom_ms": [
+        3.7977,
+        7.505,
+        10.4183
+      ],
+      "map_counters": {
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26767,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "batch",
+      "parameters": [
+        "batch_dt:=0.001"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 25.97,
+      "rss_mib": 70.05,
+      "ate_m": 0.20729937707313914,
+      "rpe_1s_m": 0.09329652280843631,
+      "mean_ms": 6.3058,
+      "p50_ms": 5.817,
+      "p95_ms": 11.6411,
+      "p99_ms": 12.8321,
+      "lidar_to_odom_ms": [
+        8.0405,
+        13.4035,
+        19.327
+      ],
+      "map_counters": {
+        "original_voxels": 1937,
+        "original_points": 46187,
+        "original_capacity": 1000000
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "cuda_mixed",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cuda",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "cuda_min_batch_points:=16"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 17.6,
+      "rss_mib": 163.27,
+      "ate_m": 0.22444575740383937,
+      "rpe_1s_m": 0.08558659775649805,
+      "mean_ms": 4.0609,
+      "p50_ms": 4.0872,
+      "p95_ms": 7.7346,
+      "p99_ms": 8.622,
+      "lidar_to_odom_ms": [
+        5.9075,
+        10.8047,
+        14.0279
+      ],
+      "map_counters": {
+        "gpu_active": 1,
+        "gpu_batches": 22367,
+        "gpu_points": 489080,
+        "small_cpu_batches": 63285,
+        "gpu_rebuilds": 0,
+        "gpu_fallbacks": 0,
+        "gpu_voxels": 26537,
+        "gpu_capacity": 262144,
+        "gpu_rejected_since_reset": 0,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26537,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "cuda",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cuda",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "cuda_min_batch_points:=512"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 9.44,
+      "rss_mib": 162.73,
+      "ate_m": 0.2173511634101915,
+      "rpe_1s_m": 0.08381323936740993,
+      "mean_ms": 1.8707,
+      "p50_ms": 1.9277,
+      "p95_ms": 2.838,
+      "p99_ms": 3.174,
+      "lidar_to_odom_ms": [
+        3.7796,
+        7.4204,
+        10.4764
+      ],
+      "map_counters": {
+        "gpu_active": 1,
+        "gpu_batches": 0,
+        "gpu_points": 0,
+        "small_cpu_batches": 85652,
+        "gpu_rebuilds": 0,
+        "gpu_fallbacks": 0,
+        "gpu_voxels": 26767,
+        "gpu_capacity": 262144,
+        "gpu_rejected_since_reset": 0,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26767,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "cuda_forced",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cuda",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "cuda_min_batch_points:=1"
+      ],
+      "frames": 889,
+      "matched": 889,
+      "cpu_pct": 35.32,
+      "rss_mib": 162.74,
+      "ate_m": 0.22437061690134258,
+      "rpe_1s_m": 0.08597014905035115,
+      "mean_ms": 8.7977,
+      "p50_ms": 9.2616,
+      "p95_ms": 10.8711,
+      "p99_ms": 11.1839,
+      "lidar_to_odom_ms": [
+        10.5604,
+        14.9377,
+        19.9207
+      ],
+      "map_counters": {
+        "gpu_active": 1,
+        "gpu_batches": 85652,
+        "gpu_points": 965866,
+        "small_cpu_batches": 0,
+        "gpu_rebuilds": 0,
+        "gpu_fallbacks": 0,
+        "gpu_voxels": 26630,
+        "gpu_capacity": 262144,
+        "gpu_rejected_since_reset": 0,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 26630,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 17,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "6.0",
+        "26.0",
+        "46.0",
+        "66.0",
+        "86.0",
+        "100.0"
+      ]
+    }
+  ],
+  "timestamps_sha256": "da1b1eddad8db4fc931f6fd16c13429e5f792a2080405f7ee5e36d868ce632fa"
+}

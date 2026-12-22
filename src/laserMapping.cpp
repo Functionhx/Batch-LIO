@@ -11,6 +11,9 @@
 #include <tf2_ros/transform_broadcaster.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include "li_initialization.h"
+#ifdef BATCH_LIO_ENABLE_CUDA
+#include "cuda/measurement_bridge.h"
+#endif
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -154,6 +157,13 @@ void MapIncremental() {
     for (size_t i = 0; i < cur_pts; ++i) {
         /* decide if need add to map */
         PointType &point_world = feats_down_world->points[i];
+#ifdef BATCH_LIO_ENABLE_CUDA
+        bool insert;
+        if (batchlio::CudaInsertionDecision(i, insert)) {
+            if (insert) points_to_add.emplace_back(point_world);
+            continue;
+        }
+#endif
         if (!Nearest_Points[i].empty()) {
             const PointVector &points_near = Nearest_Points[i];
 
@@ -698,6 +708,9 @@ int main(int argc, char** argv)
             feats_down_world->resize(feats_down_size);
 
             Nearest_Points.resize(feats_down_size);
+#ifdef BATCH_LIO_ENABLE_CUDA
+            batchlio::BeginCudaFrame(feats_down_size);
+#endif
             point_selected_surf.assign(static_cast<std::size_t>(feats_down_size), 0U);
 
             t2 = omp_get_wtime();

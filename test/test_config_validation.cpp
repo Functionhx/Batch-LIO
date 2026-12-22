@@ -127,3 +127,18 @@ TEST(ConfigValidation, AcceptsExplicitFullHistoryAndBothCpuMaps) {
     config.path_max_poses = -1;
     EXPECT_THROW(batchlio::ValidateRuntimeConfig(config), std::invalid_argument);
 }
+
+TEST(ConfigValidation, DispatchAndSparseMatchingAreExplicit) {
+    auto config = ValidConfig();
+    config.sparse_gicp = true;
+    EXPECT_NO_THROW(batchlio::ValidateRuntimeConfig(config));
+    config.map_backend = "representative_cuda";
+    EXPECT_THROW(batchlio::ValidateRuntimeConfig(config), std::invalid_argument);
+    config.sparse_gicp = false;
+    EXPECT_NO_THROW(batchlio::ValidateRuntimeConfig(config));
+    config.cuda_min_batch_points = 0;
+    EXPECT_THROW(batchlio::ValidateRuntimeConfig(config), std::invalid_argument);
+    config.cuda_min_batch_points = 512;
+    config.representative_adaptive_density = true;
+    EXPECT_THROW(batchlio::ValidateRuntimeConfig(config), std::invalid_argument);
+}

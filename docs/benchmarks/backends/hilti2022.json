@@ -1,0 +1,129 @@
+{
+  "dataset": "hilti2022",
+  "rate": 3.0,
+  "ros": "jazzy",
+  "mapper_sha256": "bc1f01c1b37d0e54e8eb3b0ca708d4c90945a109ab6fe2445b9d4f0687767491",
+  "runs": [
+    {
+      "profile": "batch",
+      "parameters": [
+        "batch_dt:=0.001"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 16.45,
+      "rss_mib": 84.75,
+      "ate_m": 0.17331362003280523,
+      "rpe_1s_m": 0.10260276204403898,
+      "mean_ms": 4.0895,
+      "p50_ms": 4.3392,
+      "p95_ms": 8.1926,
+      "p99_ms": 8.5847,
+      "lidar_to_odom_ms": [
+        34.1601,
+        41.8501,
+        42.7883
+      ],
+      "map_counters": {
+        "original_voxels": 358,
+        "original_points": 23984,
+        "original_capacity": 1000000
+      },
+      "initialization": [
+        "0.0",
+        "32.0",
+        "72.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 8.28,
+      "rss_mib": 88.6,
+      "ate_m": 0.10335308546766726,
+      "rpe_1s_m": 0.07780560186273693,
+      "mean_ms": 1.1539,
+      "p50_ms": 1.1575,
+      "p95_ms": 1.9093,
+      "p99_ms": 2.104,
+      "lidar_to_odom_ms": [
+        34.2885,
+        35.6885,
+        36.2108
+      ],
+      "map_counters": {
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 5290,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 12,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "32.0",
+        "72.0",
+        "100.0"
+      ]
+    },
+    {
+      "profile": "sparse_gicp",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50",
+        "sparse_gicp:=true"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 8.44,
+      "rss_mib": 88.53,
+      "ate_m": 0.13213792372559105,
+      "rpe_1s_m": 0.07320137279619639,
+      "mean_ms": 1.179,
+      "p50_ms": 1.1467,
+      "p95_ms": 1.9037,
+      "p99_ms": 2.2845,
+      "lidar_to_odom_ms": [
+        34.214,
+        35.686,
+        36.4207
+      ],
+      "map_counters": {
+        "gicp_matches": 725,
+        "original_voxels": 0,
+        "original_points": 0,
+        "original_capacity": 1000000,
+        "cpu_voxels": 5203,
+        "cpu_rejected_insertions": 0,
+        "cpu_evicted_voxels": 0,
+        "prune_events": 12,
+        "pruned_voxels": 0,
+        "cached_query_voxels": 0,
+        "cached_voxel_refs": 0,
+        "cache_payload_mib": 0
+      },
+      "initialization": [
+        "0.0",
+        "32.0",
+        "72.0",
+        "100.0"
+      ]
+    }
+  ],
+  "timestamps_sha256": "6738360c7e4ad17dca0df997963a59d67d6049892cb614ebe9b5ab633dc02df9"
+}

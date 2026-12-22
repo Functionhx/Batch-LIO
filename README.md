@@ -131,7 +131,7 @@ ros2 run batch_lio batchlio_mapping --ros-args \
 
 [版本进展](docs/ROADMAP.md) · [路线图 #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU 优化 #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [地图与匹配 #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
-主线为 CPU 版本。[CUDA 原型 #6](https://github.com/Functionhx/Batch-LIO/issues/6) 和 [Jetson 验证 #8](https://github.com/Functionhx/Batch-LIO/issues/8) 独立跟踪。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
+默认使用 CPU。主线新增[稀疏 GICP 和可选 CUDA 实验](docs/ACCELERATED.md)，附三组实测数据。小窗口下推荐 CPU。[Jetson 实机验证](docs/JETSON.md) 仍在等待设备。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
 
 ## 致谢与许可
 
