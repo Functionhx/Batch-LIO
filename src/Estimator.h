@@ -10,6 +10,7 @@
 // #include <ikd-Tree/ikd_Tree.h>
 #include <pcl/io/pcd_io.h>
 #include <unordered_set>
+#include <vector>
 
 extern PointCloudXYZI::Ptr normvec; //(new PointCloudXYZI(100000, 1));
 extern std::vector<int> time_seq;
@@ -19,7 +20,7 @@ extern std::vector<V3D> pbody_list;
 extern std::vector<PointVector> Nearest_Points; 
 extern std::shared_ptr<IVoxType> ivox_;                    // localmap in ivox
 extern std::vector<float> pointSearchSqDis;
-extern bool point_selected_surf[100000]; // = {0};
+extern std::vector<unsigned char> point_selected_surf;
 extern std::vector<M3D> crossmat_list;
 extern int effct_feat_num;
 extern int k;

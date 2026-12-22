@@ -1,67 +1,73 @@
-# Docker — ROS 2 Jazzy dev/test image
+# Batch-LIO on ROS 2 Jazzy
 
-Tracking issue: **#4** (support ROS 2 Jazzy). This image builds and tests the package on ROS 2
-Jazzy Jalisco (Ubuntu 24.04, PCL 1.14, Python 3.12) without touching the host, which runs Humble
-natively. `colcon build` + `colcon test --packages-select batch_lio` are green inside the image.
+[中文首页](../README.md) · [English overview](../README.en.md) · [15-second demo](../docs/assets/batch-lio.mp4)
 
-## Why
+## Build the image
 
-`main` is verified on **ROS 2 Humble**. Jazzy ships newer rclcpp / PCL / Python; this image
-isolates that compatibility work (see "Jazzy status" below).
-
-## Build
+From the repository root on an x86_64 Linux machine with Docker, run the following command.
 
 ```bash
-docker build -t batch-lio:jazzy -f docker/jazzy.Dockerfile .
+docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
 ```
 
-## Run (workspace mounted; edit on host, build in container)
+The Ubuntu 24.04 image includes RViz2, a [pinned ROS 2 Livox driver](https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2/tree/524e14a1ec714e427bde729a8f869bb7acd8507d) with its SDK, and the source tree under `/ws/src/batch_lio`. The build compiles both packages and runs the de-skew unit tests. Bag data stays on the host.
+
+## Check a recording
+
+Choose a ROS 2 bag directory containing `metadata.yaml` and its storage files. The Avia demo expects `/livox/lidar` of type `livox_ros_driver2/msg/CustomMsg` and `/livox/imu` of type `sensor_msgs/msg/Imu`. It ignores camera topics. With a ROS 1 Livox Avia bag, first use the [conversion script](../scripts/convert_bag.py).
 
 ```bash
-REPO=/home/as/vllm/Batch-LIO                                        # this repo
-LIVOXR2=/home/as/vllm/Nav/pb2025_sentry_nav/livox_ros_driver2       # livox_ros_driver2 source
-BAG=/home/as/batch_lio_ws/bags/quick-shack                          # converted smoke bag (read-only)
-
-docker run -it --rm \
-  -v "$REPO":/ws/src/batch_lio \
-  -v "$LIVOXR2":/ws/src/livox_ros_driver2 \
-  -v "$BAG":/root/batch_lio_ws/bags/quick-shack:ro \
-  -v batch-lio-jazzy-build:/ws/build \
-  -v batch-lio-jazzy-install:/ws/install \
-  -v batch-lio-jazzy-log:/ws/log \
-  batch-lio:jazzy
+BAG="$HOME/batch_lio_ws/bags/quick-shack"
+docker run --rm --network none -v "$BAG:/bag:ro" batch-lio:jazzy ros2 bag info /bag
+docker run --rm --network none -v "$BAG:/bag:ro" -e BATCH_LIO_BAG=/bag \
+  batch-lio:jazzy bash -c 'colcon test --packages-select batch_lio --return-code-on-test-failure && colcon test-result --verbose'
 ```
 
-The smoke launch_test (`test/test_smoke.py`) plays `~/batch_lio_ws/bags/quick-shack`, so mount the
-host bag there (read-only is enough) for it to pass. The deskew gtest is standalone and needs no
-bag.
+The replay test waits for five finite poses with increasing timestamps, registered points and a bounded path. It stops after the checks pass. An explicitly supplied invalid bag path fails the test. Without a bag or an explicit path, the replay test reports a skip.
 
-Inside the container:
+## Run the whole recording
+
+The container starts in `/ws` with both ROS and the workspace sourced. Start an interactive session and run the mapper in the background.
 
 ```bash
-cd /ws
-colcon build --symlink-install
-colcon test --packages-select batch_lio
-colcon test-result --all
+docker run -it --rm --network none -v "$BAG:/bag:ro" batch-lio:jazzy
 ```
 
-The named volumes (`batch-lio-jazzy-{build,install,log}`) persist colcon artifacts across runs so
-incremental rebuilds are fast; source is bind-mounted from the host.
+Inside that session, run the following commands.
 
-## Jazzy status (issue #4)
+```bash
+ros2 launch batch_lio mapping_avia.launch.py rviz:=false &
+mapper=$!
+sleep 2
+ros2 bag play /bag --topics /livox/lidar /livox/imu
+kill -INT "$mapper"
+wait "$mapper"
+```
 
-Verified green: `100% tests passed, 0 failed` (deskew gtest: 5/5, smoke launch_test: 1/1).
+On a desktop with a configured display connection, omit `rviz:=false` to see the registered cloud, path and current pose in the `camera_init` frame. A headless Docker session has no display by default. For a native desktop walkthrough see the [Humble instructions](../README.en.md#quick-start).
 
-What was checked and, where needed, fixed:
+## Develop against a local checkout
 
-- **livox_ros_driver2 on Jazzy**: builds and links as-is. The vendored SDK2 `.so` is amd64 and links
-  cleanly on Ubuntu 24.04; no version tweaks needed.
-- **PCL 1.14 / rclcpp API drift**: the `src/` and `include/` code (including the type-tolerant
-  param loader's `rclcpp::ParameterType::PARAMETER_*` form) compiles unchanged on PCL 1.14. Build
-  stderr is limited to gcc-13/Eigen `-Wmaybe-uninitialized` false positives in `preprocess.cpp`.
-- **rosbags output**: Jazzy's rosbag2 reads the Humble v5 `metadata.yaml` produced by
-  `scripts/convert_bag.py` without modification (`ros2 bag info` / `bag play` both work).
-- **Python 3.12 / PEP 668**: handled by `pip3 install --break-system-packages` in the Dockerfile.
-- **Shutdown abort (fixed)**: on Jazzy/Fast-DDS the node aborted (SIGABRT) on Ctrl-C because the
-  file-scope static `tf_broadcaster` was destroyed during `exit()`, after `rclcpp::shutdown()` had
-  already torn the rcl context down. `src/laserMapping.cpp` now releases it before shutdown.
+To pick up source changes, rebuild the image or mount the checkout over the package and rebuild inside a disposable container. Use a writable copy if you enable runtime file logging.
+
+```bash
+docker run --rm --network none -v "$PWD:/ws/src/batch_lio:ro" \
+  -v "$BAG:/bag:ro" -e BATCH_LIO_BAG=/bag batch-lio:jazzy bash -c '
+    colcon build --symlink-install --packages-select batch_lio &&
+    source install/setup.bash &&
+    colcon test --packages-select batch_lio --return-code-on-test-failure &&
+    colcon test-result --verbose'
+```
+
+## Outdoor demo view
+
+For the wide shot in [the outdoor demo](../docs/assets/batch-lio.mp4), use the following launch command in a graphical ROS session.
+
+```bash
+ros2 launch batch_lio mapping_avia.launch.py \
+  rviz_config:="$(ros2 pkg prefix --share batch_lio)/rviz_cfg/outdoor_run.rviz"
+```
+
+The preset centers the view on the passage and keeps 45 seconds of registered scans visible. The default view keeps 3 seconds and works better for close-up inspection. The movie uses an offline camera move over the accumulated `/cloud_registered` points with the time-aligned `/aft_mapped_to_init` trajectory overlaid. Neither raw bags nor camera images are distributed with the repository.
+
+![Outdoor replay in RViz2 on Jazzy with the wide view selected](../docs/assets/rviz-outdoor.png)

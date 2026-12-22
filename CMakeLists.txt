@@ -74,7 +74,7 @@ install(TARGETS batchlio_mapping
 install(DIRECTORY launch config rviz_cfg
   DESTINATION share/${PROJECT_NAME})
 
-# ---- tests (gtest added here; launch_test added in Plan T13) ----
+# ---- unit tests and optional Avia replay ----
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_deskew test/test_deskew.cpp)

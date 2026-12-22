@@ -2,7 +2,6 @@
 
 #include <common_lib.h>
 #include "Estimator.h"
-#define MAXN                (720000)
 
 extern bool data_accum_finished, data_accum_start, online_calib_finish, refine_print;
 extern int frame_num_init;
@@ -24,7 +23,6 @@ extern double imu_first_time;
 extern bool lose_lid;
 extern sensor_msgs::msg::Imu imu_last, imu_next;
 extern PointCloudXYZI::Ptr  ptr_con;
-extern double T1[MAXN], s_plot[MAXN], s_plot2[MAXN], s_plot3[MAXN], s_plot11[MAXN];
 
 // extern sensor_msgs::Imu::ConstPtr imu_last_ptr;
 

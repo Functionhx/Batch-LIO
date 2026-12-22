@@ -1,218 +1,130 @@
-<div align="center">
+<p align="center">
+  <a href="docs/assets/batch-lio.mp4"><img width="100%" src="docs/assets/outdoor-run.webp" alt="Batch-LIO 户外跑动实测。橙色轨迹穿过楼宇之间，在远端折返，回到起点。"></a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
-  <img src="docs/assets/hero-light.svg" alt="Batch-LIO：每 1 ms 窗口一次 EKF 更新" width="100%">
-</picture>
+<p align="center">
+  <b>中文</b> · <a href="README.en.md">English</a> · <a href="docs/assets/batch-lio.mp4">▶ 演示</a> · <a href="#快速上手">快速上手</a> · <a href="#性能实测">性能实测</a>
+</p>
 
-<br>
+# 1 毫秒，一次联合更新
 
-# 同样的精度，四分之一的算力。
+带着 Livox Avia 跑过楼间通道，急转、折返，再回到起点。蓝色是沿途扫描的点云，橙色是 **Batch-LIO** 估计的运动轨迹。
 
-**Batch‑LIO** 重新设计了 Point‑LIO 的更新节奏：<br>
-不再逐点更新，而是以 **1 毫秒**为单位整批更新。
+Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光点合并到一次滤波更新里。在两段 ROS 2 回放中，相比逐点模式，**每帧计算加速 3.5–4.7 倍**。
 
-<br>
+> **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
-[![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-22314E?style=for-the-badge&logo=ros&logoColor=white)](#-三分钟上手)
-[![ROS 2 Jazzy](https://img.shields.io/badge/ROS_2-Jazzy-22314E?style=for-the-badge&logo=ros&logoColor=white)](docker/README.md)
-[![colcon test](https://img.shields.io/badge/tests-passing-3fb950?style=for-the-badge)](#-工程品质)
-[![License: MIT](https://img.shields.io/badge/license-MIT-0969da?style=for-the-badge)](LICENSE)
+## 性能实测
 
-<b>中文</b> · <a href="README.en.md">English</a>
+<img src="docs/assets/speed-zh.svg" width="100%" alt="outdoor_run 从 2.56 降到 0.54 毫秒，quick-shack 从 12.42 降到 3.51 毫秒，HKU_MB 从 16.21 降到 4.56 毫秒。">
 
-</div>
+每组以该序列的逐点耗时为 100%，条形越短越快。测试平台为 32 核 x86_64。前两组使用 ROS 2 Humble，同一程序切换逐点和 1 ms 分批模式，第三组来自 ROS 1。
 
-<br>
+<details>
+<summary><b>查看轨迹、窗口长度和多线程实验</b></summary>
 
-<table>
-<tr>
-<td align="center" width="25%">
-<h1>4.7×</h1>
-<b>每帧算力最高降低</b><br>
-<sub>100 Hz 剧烈运动序列</sub>
-</td>
-<td align="center" width="25%">
-<h1>0.03 %</h1>
-<b>与基线的轨迹偏差</b><br>
-<sub>103 m 楼宇穿行，平均 3.1 cm</sub>
-</td>
-<td align="center" width="25%">
-<h1>3.6×</h1>
-<b>闭环误差更小</b><br>
-<sub>outdoor_run：7.3 cm → 2.0 cm</sub>
-</td>
-<td align="center" width="25%">
-<h1>100 %</h1>
-<b>可回退到原版</b><br>
-<sub><code>batch_dt = 0</code> 与 Point‑LIO 逐位一致</sub>
-</td>
-</tr>
-</table>
+- **轨迹**　HKU_MB 全程约 103 m，分批轨迹与逐点基线平均相差 3.1 cm。这些序列没有外部真值，轨迹差异衡量两种模式的一致性。
+- **窗口**　quick-shack 上的 1–2 ms 窗口兼顾速度和轨迹一致性。运动越快，越要留意长窗口带来的漂移。
+- **多线程**　ROS 1 quick-shack 上，1 ms 分批开启 OpenMP 后，每帧从 6.72 ms 降到 3.35 ms。逐点模式开启 OpenMP 反而变慢。
+- **闭环**　outdoor_run 在 ROS 1 上的首尾距离改善未在 ROS 2 上稳定复现。
 
----
+[ROS 2 实验记录](docs/RESULTS_ROS2.md) · [ROS 1 对照与消融](docs/RESULTS.md) · [实验脚本](scripts/)
 
-## 一个想法，改变更新的粒度
+</details>
 
-Point‑LIO 证明了**逐点更新**能让激光‑惯性里程计跟上最剧烈的运动，
-代价是每一帧都要执行成千上万次微小的滤波更新。
+## 这 1 毫秒里发生了什么
 
-Batch‑LIO 提出了一个问题：**一毫秒之内，机器人又能移动多远？**
+<img src="docs/assets/timing.svg" width="100%" alt="更新节奏示意图。上方按点时间戳更新，下方每个 1 毫秒窗口联合更新一次。">
 
-我们的答案是：可以短到先做**运动补偿**，再**一次性**完成更新。
-每个点先被精确地补偿到窗口末时刻，然后所有残差合并成一次 EKF 更新。
-更新次数减少了，每一批点也足够多，多核并行终于有了用武之地。
+上图演示同一串激光点的两种处理方式。上方每个橙色短线代表一次独立更新，下方蓝色区域把同一窗口内的点放在一起。点的时间戳仍然保留，用来补偿运动。
+
+1. **分组**　按采样时间划分短窗口，把窗口末端作为共同参考时刻。
+2. **运动补偿**　用 IMU 推算的运动状态，把每个点补偿到参考时刻。
+3. **联合更新**　并行查找邻近点、拟合平面，合并有效残差，执行一次滤波更新。
+
+<details>
+<summary>展开数据流图</summary>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/pipeline-light.svg">
-  <img src="docs/assets/pipeline-light.svg" alt="Batch-LIO 处理流程" width="100%">
+  <img src="docs/assets/pipeline-light.svg" width="100%" alt="点云分组、去畸变、邻域查询、联合更新与地图维护">
 </picture>
 
-<table>
-<tr>
-<td width="33%" valign="top">
-
-#### ⏱ 毫秒级时间窗
-按时间分组，而不是按时间戳分组。
-窗口长度可调，扫描实验表明 1–2 ms 效果最好。
-
-</td>
-<td width="33%" valign="top">
-
-#### 🌀 窗内运动去畸变
-每个点都按滤波器估计的角速度和线速度补偿到窗口末时刻。
-补偿公式有单元测试和放大实验两重验证。
-
-</td>
-<td width="33%" valign="top">
-
-#### ⚡ 分批带来并行
-逐点模式下开多线程**反而更慢**，分批之后多线程能再**快一倍**。
-加速来自架构本身，而不是调参。
-
-</td>
-</tr>
-</table>
-
----
-
-## 📈 性能
-
-<p align="center">
-  <img src="docs/figures/fig1_speedup.png" width="48%" alt="每帧算力对比">
-  &nbsp;
-  <img src="docs/figures/fig2_omp_causality.png" width="48%" alt="分批使并行成为可能">
-</p>
-
-| 序列 | 场景 | Point‑LIO | **Batch‑LIO** | 提升 |
-|---|---|---:|---:|:---:|
-| **outdoor_run** | 100 Hz 高动态户外回环 | 2.56 ms | **0.54 ms** | **4.7×** |
-| **HKU_MB** | 260 s 楼宇穿行，103 m | 16.21 ms | **4.56 ms** | **3.6×** |
-| **quick‑shack** | 手持室内回环 | 12.42 ms | **3.51 ms** | **3.5×** |
-
-<sub>每帧平均耗时，数值越低越好。纯 CPU，32 核 x86_64。完整数据：[ROS 1](docs/RESULTS.md) · [ROS 2](docs/RESULTS_ROS2.md)。</sub>
-
-<details>
-<summary><b>轨迹一致性、窗口长度扫描与消融实验</b></summary>
-
-<br>
-
-**轨迹一致性**
-
-| 序列 | 指标 | Point‑LIO | Batch‑LIO |
-|---|---|---:|---:|
-| HKU_MB（103 m） | 相对基线平均偏差 | — | 0.031 m |
-| outdoor_run（回环） | 首尾闭合误差 | 0.073 m | **0.020 m**¹ |
-| quick‑shack（回环） | 首尾闭合误差 | 0.072 m | **0.053 m** |
-
-<sub>¹ ROS 1 结果。ROS 2 复测时同一序列为 0.085 m（去畸变关闭时为 0.079 m），闭合误差的优势没有稳定复现，详见 [`RESULTS_ROS2.md`](docs/RESULTS_ROS2.md)。</sub>
-
-**窗口长度**：0.5–2 ms 时轨迹与基线吻合，同时快 1.7–2.8 倍；≥ 5 ms 时匀速假设不再成立，漂移明显增大。
-
-<img src="docs/figures/fig4_batchdt_sweep.png" width="60%" alt="batch_dt 扫描">
-
-**去畸变放大实验**：把窗口放大到 20 ms，关闭去畸变时漂移为 7.59 m，打开后降到 0.51 m。
-
-**里程计频率**：按窗口发布约 913 Hz。Point‑LIO 按帧发布约 10 Hz，按点发布约 6.7 kHz。
-
 </details>
 
----
+## 快速上手
 
-## 🚀 三分钟上手
+**只想看效果？** [下载演示短片](docs/assets/batch-lio.mp4)，无需安装 ROS。短片使用 `outdoor_run` 的累积配准点云和里程计轨迹，加速播放并按高度着色。
+
+**已有 ROS 2 bag？** 在仓库根目录运行以下命令。镜像会构建 Batch-LIO、固定版本的 Livox 驱动，并运行去畸变单测。
 
 ```bash
-# 构建：livox_ros_driver2 与 Batch‑LIO 作为同级包放进工作区
-mkdir -p ~/batch_lio_ws/src && cd ~/batch_lio_ws/src
-ln -sfn /path/to/livox_ros_driver2 livox_ros_driver2
-ln -sfn /path/to/Batch-LIO         batch_lio
-source /opt/ros/humble/setup.bash && cd .. && colcon build --symlink-install
-
-# 运行：开启多线程，即为性能表中的配置
-source install/setup.bash
-ros2 run batch_lio batchlio_mapping --ros-args \
-  --params-file $(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml \
-  -p batch_omp:=true
-ros2 bag play <your_avia_bag>          # 另开一个终端
+docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
 ```
 
-里程计发布在 `/aft_mapped_to_init`。支持 Livox Avia / Horizon、Ouster‑64、Velodyne‑16。
-ROS 1 bag 可用 [`scripts/convert_bag.py`](scripts/convert_bag.py) 一键转换；带 RViz 的启动方式：`ros2 launch batch_lio mapping_avia.launch.py`。
+把包含 `metadata.yaml` 的 Avia bag 目录挂载到容器，验证点云、轨迹和里程计输出。
 
-**三个参数，全部掌控：**
+```bash
+BAG="$HOME/batch_lio_ws/bags/quick-shack"
+docker run --rm --network none -v "$BAG:/bag:ro" -e BATCH_LIO_BAG=/bag \
+  batch-lio:jazzy bash -c 'colcon test --packages-select batch_lio --return-code-on-test-failure && colcon test-result --verbose'
+```
 
-| 参数 | 默认 | |
-|---|---|---|
-| `batch_dt` | `0.001` | 时间窗长度（秒），设为 `0` 即原版 Point‑LIO |
-| `batch_omp` | `false` | 多线程点匹配 |
-| `batch_deskew` | `true` | 窗内运动去畸变 |
-
----
-
-## 🛡 工程品质
-
-- **随时可以切回原版**：`batch_dt = 0` 时与 Point‑LIO 的轨迹**逐位相同**，每个加速比都能回到原版复核；
-- **多线程不影响结果**：OpenMP 开或关，轨迹逐位相同；
-- **测试覆盖**：去畸变公式有 5 项 gtest，另有一项端到端测试，真实 bag 进、里程计出；
-- **跨版本**：原生支持 ROS 2 Humble，Jazzy 提供 [Docker 镜像](docker/README.md)，ROS 1 版本在 `ros1-noetic` tag 归档；
-- **可复现**：A/B 对比、参数扫描与消融脚本全部在 [`scripts/`](scripts/) 中。
-
----
-
-## 🗺 下一站
-
-| | |
-|:-:|---|
-| 🤖 | **边缘部署**：NVIDIA Jetson 实机适配，提供延迟、功耗与温度的完整报告 |
-| 🎯 | **真值评测**：在带真值的公开数据集上报告 ATE / RPE |
-| ⚙️ | **进一步提速**：CPU 端吸收 Small Point‑LIO 的思路，并探索 GPU 常驻地图 |
-
----
+[Docker 交互运行和数据要求](docker/README.md) · [户外全景 RViz2 视角](docker/README.md#outdoor-demo-view) · [ROS 1 bag 转换](scripts/convert_bag.py)
 
 <details>
-<summary><b>关于数字</b></summary>
+<summary><b>在 ROS 2 Humble 上运行 RViz2</b></summary>
 
-<br>
+准备 Ubuntu 22.04、ROS 2 Humble Desktop、PCL、Eigen、colcon 和 ROS 的 pcl_conversions。从本仓库根目录执行。
 
-- 对照对象是 Point‑LIO，同一 bag、同一参数；ROS 2 数据的对照为同一二进制下的 `batch_dt = 0`。
-- 这些序列没有真值：「偏差」指与 Point‑LIO 轨迹的吻合度，「闭环误差」指回环序列的首尾距离。
-- 测试平台为 32 核 x86_64，其他平台需要重新测量。
-- 提升的是算力效率，而不是里程计带宽：分批会减少更新次数。
-- 本项目复现 Point‑LIWO 的创新点一，不包含轮速计。
+```bash
+source /opt/ros/humble/setup.bash
+mkdir -p ~/batch_lio_ws/src
+ln -s "$PWD" ~/batch_lio_ws/src/batch_lio
+cd ~/batch_lio_ws
+git clone https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2.git src/livox_ros_driver2
+git -C src/livox_ros_driver2 checkout --detach 524e14a1ec714e427bde729a8f869bb7acd8507d
+colcon build --symlink-install --packages-up-to batch_lio
+source install/setup.bash
+ros2 launch batch_lio mapping_avia.launch.py
+```
+
+在第二个终端回放数据。
+
+```bash
+source ~/batch_lio_ws/install/setup.bash
+ros2 bag play ~/batch_lio_ws/bags/quick-shack --topics /livox/lidar /livox/imu
+```
+
+RViz2 中彩色点云为 `/cloud_registered`，黄色轨迹为 `/path`，位姿来自 `/aft_mapped_to_init`。没有显示时，先检查固定坐标系是否为 `camera_init`，再检查 [Avia 配置](config/avia.yaml) 中的话题、外参和 IMU 单位。
 
 </details>
 
-## 致谢
+### 切换运行模式
 
-Batch‑LIO 基于港大 MARS 实验室的 **[Point‑LIO](https://github.com/hku-mars/Point-LIO)**，
-分批更新的思路来自中国科学技术大学张昊鹏的本科毕业设计《高带宽轮式激光惯性里程计》（Point‑LIWO）。
-去畸变沿用 FAST‑LIO 和 sr_lio 的运动补偿写法。使用本项目时请引用 Point‑LIO 与 FAST‑LIO。
+| 参数 | 默认值 | 用途 |
+|---|---:|---|
+| `batch_dt` | `0.001` | 窗口长度，单位秒。设为 `0.0` 可切回逐点对照 |
+| `batch_omp` | `false` | 设为 `true` 开启 OpenMP 并行匹配 |
+| `batch_deskew` | `true` | 补偿窗口内的运动 |
+| `publish.path_max_poses` | `4096` | 限制 RViz 轨迹历史。设为 `0` 可保留全部位姿 |
 
-本项目采用 [MIT](LICENSE) 许可，源自 Point‑LIO、LOAM、Livox 的部分保留其 BSD‑3 声明。
+在已加载工作区的终端中，可用以下命令直接启动多线程模式。
 
-<div align="center">
-<br>
-<sub>如果 Batch‑LIO 对你有帮助，欢迎点一个 ⭐</sub>
-</div>
+```bash
+ros2 run batch_lio batchlio_mapping --ros-args \
+  --params-file "$(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml" \
+  -p batch_omp:=true
+```
+
+## 开发进展
+
+[路线图 #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU 优化 #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [地图与匹配 #7](https://github.com/Functionhx/Batch-LIO/issues/7)
+
+主线为 CPU 版本。[CUDA 原型 #6](https://github.com/Functionhx/Batch-LIO/issues/6) 和 [Jetson 验证 #8](https://github.com/Functionhx/Batch-LIO/issues/8) 独立跟踪。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
+
+## 致谢与许可
+
+Batch-LIO 基于香港大学 MARS 实验室的 [Point-LIO](https://github.com/hku-mars/Point-LIO)。分批更新思路来自中国科学技术大学张昊鹏的本科毕业设计《高带宽轮式激光惯性里程计》（Point-LIWO）。本项目复现其中的激光分批更新部分，不包含轮速计。运动补偿参考 FAST-LIO 和 sr_lio。研究使用请引用 Point-LIO 和 FAST-LIO。
+
+本项目采用 [MIT 许可](LICENSE)，源自 Point-LIO、LOAM 和 Livox 的部分保留其 BSD-3 声明。

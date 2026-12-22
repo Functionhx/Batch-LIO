@@ -9,7 +9,8 @@ std::vector<V3D> pbody_list;
 std::vector<PointVector> Nearest_Points; 
 std::shared_ptr<IVoxType> ivox_ = nullptr;                    // localmap in ivox
 std::vector<float> pointSearchSqDis(NUM_MATCH_POINTS);
-bool   point_selected_surf[100000] = {0};
+// Each OpenMP iteration writes a separate byte. A packed vector<bool> would race.
+std::vector<unsigned char> point_selected_surf;
 std::vector<M3D> crossmat_list;
 int effct_feat_num = 0;
 int k = 0;

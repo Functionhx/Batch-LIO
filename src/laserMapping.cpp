@@ -11,6 +11,9 @@
 #include <tf2_ros/transform_broadcaster.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include "li_initialization.h"
+#include <cerrno>
+#include <cstring>
+#include <sys/stat.h>
 #include <malloc.h>
 #include <omp.h>
 #include "deskew.h"
@@ -22,8 +25,6 @@ using namespace std;
 const float MOV_THRESHOLD = 1.5f;
 
 string root_dir = ROOT_DIR;
-
-int time_log_counter = 0; //, publish_count = 0;
 
 bool init_map = false, flg_first_scan = true;
 
@@ -305,13 +306,15 @@ void publish_path(const rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pubPat
     // msg_body_pose.header.stamp = ros::Time::now();
     msg_body_pose.header.stamp = stamp_from_sec(lidar_end_time);
     msg_body_pose.header.frame_id = "camera_init";
-    static int jjj = 0;
-    jjj++;
-    // if (jjj % 2 == 0) // if path is too large, the rvis will crash
+    // Keep recent history for RViz without republishing an ever-growing message.
+    if (path_max_poses > 0 && path.poses.size() >= static_cast<size_t>(path_max_poses))
     {
-        path.poses.emplace_back(msg_body_pose);
-        pubPath->publish(path);
+        const auto trim = std::max<size_t>(1, path.poses.size() / 4);
+        path.poses.erase(path.poses.begin(), path.poses.begin() + trim);
     }
+    path.header.stamp = msg_body_pose.header.stamp;
+    path.poses.emplace_back(msg_body_pose);
+    pubPath->publish(path);
 }        
 
 int main(int argc, char** argv)
@@ -338,7 +341,6 @@ int main(int argc, char** argv)
     int frame_num = 0;
     double aver_time_consu = 0, aver_time_icp = 0, aver_time_match = 0, aver_time_incre = 0, aver_time_solve = 0, aver_time_propag = 0;
 
-    memset(point_selected_surf, true, sizeof(point_selected_surf));
     downSizeFilterSurf.setLeafSize(filter_size_surf_min, filter_size_surf_min, filter_size_surf_min);
     downSizeFilterMap.setLeafSize(filter_size_map_min, filter_size_map_min, filter_size_map_min);
     
@@ -373,10 +375,23 @@ int main(int argc, char** argv)
     Eigen::Matrix<double, 24, 24> Q_input = process_noise_cov_input();
     Eigen::Matrix<double, 30, 30> Q_output = process_noise_cov_output();
     /*** debug record ***/
-    FILE *fp;
-    string pos_log_dir = root_dir + "/Log/pos_log.txt";
-    fp = fopen(pos_log_dir.c_str(),"w");
-    open_file();
+    FILE *fp = nullptr;
+    if (runtime_pos_log)
+    {
+        const string log_dir = root_dir + "Log";
+        const string pos_log = log_dir + "/pos_log.txt";
+        if (::mkdir(log_dir.c_str(), 0755) == 0 || errno == EEXIST)
+            fp = fopen(pos_log.c_str(), "w");
+        if (fp)
+            open_file();
+        else
+        {
+            const int error = errno;
+            RCLCPP_WARN(nh->get_logger(), "Cannot write %s (%s). Disabling runtime logs.",
+                        pos_log.c_str(), std::strerror(error));
+            runtime_pos_log = false;
+        }
+    }
 
     /*** ROS2 subscribe / publish initialization ***/
     auto qos = rclcpp::SensorDataQoS();
@@ -389,11 +404,11 @@ int main(int argc, char** argv)
     (void)sub_pcl;
     (void)sub_imu;
 
-    auto pubLaserCloudFullRes      = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered", 1000);
-    auto pubLaserCloudFullRes_body = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered_body", 1000);
-    auto pubLaserCloudMap          = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/Laser_map", 1000);
+    auto pubLaserCloudFullRes      = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered", 5);
+    auto pubLaserCloudFullRes_body = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/cloud_registered_body", 5);
+    auto pubLaserCloudMap          = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/Laser_map", 1);
     auto pubOdomAftMapped          = nh->create_publisher<nav_msgs::msg::Odometry>("/aft_mapped_to_init", 1000);
-    auto pubPath                   = nh->create_publisher<nav_msgs::msg::Path>("/path", 1000);
+    auto pubPath                   = nh->create_publisher<nav_msgs::msg::Path>("/path", 1);
 //------------------------------------------------------------------------------------------------------
     signal(SIGINT, SigHandle);
     rclcpp::Rate loop_rate(500);
@@ -556,6 +571,7 @@ int main(int argc, char** argv)
             feats_down_world->resize(feats_down_size);
 
             Nearest_Points.resize(feats_down_size);
+            point_selected_surf.resize(feats_down_size);
 
             t2 = omp_get_wtime();
             
@@ -1058,11 +1074,6 @@ int main(int argc, char** argv)
                 aver_time_match = aver_time_match * (frame_num - 1)/frame_num + (match_time)/frame_num;
                 aver_time_solve = aver_time_solve * (frame_num - 1)/frame_num + solve_time/frame_num;
                 aver_time_propag = aver_time_propag * (frame_num - 1)/frame_num + propag_time / frame_num;
-                T1[time_log_counter] = Measures.lidar_beg_time;
-                s_plot[time_log_counter] = t5 - t0;
-                s_plot2[time_log_counter] = feats_undistort->points.size();
-                s_plot3[time_log_counter] = aver_time_consu;
-                time_log_counter ++;
                 printf("[ mapping ]: time: IMU + Map + Input Downsample: %0.6f ave match: %0.6f ave solve: %0.6f  ave ICP: %0.6f  map incre: %0.6f ave total: %0.6f icp: %0.6f propogate: %0.6f \n",t1-t0,aver_time_match,aver_time_solve,t3-t1,t5-t3,aver_time_consu, aver_time_icp, aver_time_propag); 
                 if (!publish_odometry_without_downsample)
                 {
@@ -1102,6 +1113,7 @@ int main(int argc, char** argv)
         pcl::PCDWriter pcd_writer;
         pcd_writer.writeBinary(all_points_dir, *pcl_wait_save);
     }
+    if (fp) fclose(fp);
     fout_out.close();
     fout_imu_pbp.close();
     return 0;

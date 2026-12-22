@@ -11,7 +11,6 @@ mutex mtx_buffer;
 sensor_msgs::msg::Imu imu_last, imu_next;
 // sensor_msgs::msg::Imu::ConstSharedPtr imu_last_ptr;
 PointCloudXYZI::Ptr  ptr_con(new PointCloudXYZI());
-double T1[MAXN], s_plot[MAXN], s_plot2[MAXN], s_plot3[MAXN], s_plot11[MAXN];
 
 condition_variable sig_buffer;
 int scan_count = 0;
@@ -26,7 +25,6 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
 {
     // mtx_buffer.lock();
     scan_count ++;
-    double preprocess_start_time = omp_get_wtime();
     if (stamp_to_sec(msg->header.stamp) < last_timestamp_lidar)
     {
         RCLCPP_ERROR(rclcpp::get_logger("batch_lio"),"lidar loop back, clear buffer");
@@ -96,7 +94,6 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
         }
     }
     }
-    s_plot11[scan_count] = omp_get_wtime() - preprocess_start_time;
     // mtx_buffer.unlock();
     // sig_buffer.notify_all();
 }
@@ -104,7 +101,6 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
 void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg) 
 {
     // mtx_buffer.lock();
-    double preprocess_start_time = omp_get_wtime();
     scan_count ++;
     if (stamp_to_sec(msg->header.stamp) < last_timestamp_lidar)
     {
@@ -175,7 +171,6 @@ void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg)
         }
     }
     }
-    s_plot11[scan_count] = omp_get_wtime() - preprocess_start_time;
     // mtx_buffer.unlock();
     // sig_buffer.notify_all();
 }

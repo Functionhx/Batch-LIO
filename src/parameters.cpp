@@ -58,6 +58,7 @@ void get_param(rclcpp::Node::SharedPtr n, const std::string &name, T &var, const
 bool is_first_frame = true;
 double lidar_end_time = 0.0, first_lidar_time = 0.0, time_con = 0.0;
 double last_timestamp_lidar = -1.0, last_timestamp_imu = -1.0;
+int path_max_poses;
 int pcd_index = 0;
 IVoxType::Options ivox_options_;
 int ivox_nearby_type = 6;
@@ -155,6 +156,7 @@ void readParameters(rclcpp::Node::SharedPtr nh)
   get_param<std::vector<double>>(nh, "mapping.extrinsic_R", extrinR, std::vector<double>());
   get_param<bool>(nh, "odometry.publish_odometry_without_downsample", publish_odometry_without_downsample, false);
   get_param<bool>(nh, "publish.path_en", path_en, true);
+  get_param<int>(nh, "publish.path_max_poses", path_max_poses, 4096);
   get_param<bool>(nh, "publish.scan_publish_en", scan_pub_en, true);
   get_param<bool>(nh, "publish.scan_bodyframe_pub_en", scan_body_pub_en, true);
   get_param<bool>(nh, "runtime_pos_log_enable", runtime_pos_log, false);

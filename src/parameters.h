@@ -34,6 +34,7 @@
 extern bool is_first_frame;
 extern double lidar_end_time, first_lidar_time, time_con;
 extern double last_timestamp_lidar, last_timestamp_imu;
+extern int path_max_poses;
 extern int pcd_index;
 extern IVoxType::Options ivox_options_;
 extern int ivox_nearby_type;

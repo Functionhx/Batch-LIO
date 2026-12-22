@@ -1,14 +1,158 @@
 #!/usr/bin/env python3
-"""README artwork for Batch-LIO: hero banner + pipeline diagram, light and dark variants.
-
-Pure standard library; writes SVGs next to this file:
-    python3 docs/assets/make_assets.py
-The README picks the variant with <picture> + prefers-color-scheme.
-"""
+"""Build README diagrams from the measurements in RESULTS{,_ROS2}.md."""
 import os
 import random
 
 OUT = os.path.dirname(os.path.abspath(__file__))
+
+SANS = ("'Inter','SF Pro Display',-apple-system,BlinkMacSystemFont,'Segoe UI',"
+        "'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC',"
+        "'Noto Sans SC',Helvetica,Arial,sans-serif")
+MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
+
+# ---------------------------------------------------------------- palettes
+STAGE = dict(bg0="#04060c", bg1="#0a0f1e", text="#f5f7fb", sub="#a3acbf", faint="#a3acbf",
+             line="#1c2233", blue="#4ea1ff", cyan="#38d3f5", violet="#9b8cff", orange="#ff7a45")
+
+def esc(s):
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def T(x, y, s, size, fill, weight=400, anchor="start", family=SANS, extra=""):
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{family}" font-size="{size}" '
+            f'font-weight="{weight}" fill="{fill}" text-anchor="{anchor}" {extra}>{esc(s)}</text>')
+
+
+def svg_open(w, h, label):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+            f'viewBox="0 0 {w} {h}" role="img" aria-label="{esc(label)}">')
+
+
+def timing():
+    W, H = 1280, 290
+    CYCLE = 7.0                # seconds per loop
+    SWEEP = 5.0                # playhead sweep duration
+    x0, x1 = 330, 1190         # timeline
+    n_win = 5
+    px = lambda ms: x0 + (x1 - x0) * ms / n_win
+    frac = lambda ms: (ms / n_win) * (SWEEP / CYCLE)       # time fraction in the loop
+
+    rng = random.Random(11)
+    pts = []
+    for w in range(n_win):
+        for _ in range(10 + rng.randint(-1, 2)):
+            pts.append(round(w + rng.uniform(0.05, 0.95), 3))
+    pts.sort()
+    stamps = sorted(set(round(p, 2) for p in pts))
+
+    s = [svg_open(W, H, "Batch-LIO: LiDAR-inertial odometry, one millisecond at a time"), "<defs>",
+         f'<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{STAGE["bg1"]}"/>'
+         f'<stop offset="1" stop-color="{STAGE["bg0"]}"/></linearGradient>',
+         '<radialGradient id="glow" cx="0.5" cy="0" r="0.75"><stop offset="0" stop-color="#2b5cff" stop-opacity="0.45"/>'
+         '<stop offset="0.55" stop-color="#2b5cff" stop-opacity="0.06"/><stop offset="1" stop-color="#2b5cff" stop-opacity="0"/></radialGradient>',
+         '<linearGradient id="head" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/>'
+         '<stop offset="0.5" stop-color="#ffffff" stop-opacity="0.9"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>',
+         '<pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">'
+         '<circle cx="1.5" cy="1.5" r="1.1" fill="#ffffff" fill-opacity="0.05"/></pattern>',
+         '<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>',
+         "</defs>",
+         f'<rect width="{W}" height="{H}" rx="24" fill="url(#bg)"/>',
+         f'<rect width="{W}" height="{H}" rx="24" fill="url(#dots)"/>',
+         f'<rect width="{W}" height="{H}" rx="24" fill="url(#glow)"/>']
+
+    # stage panel
+    py0 = 14
+    s.append(f'<rect x="60" y="{py0}" width="{W - 120}" height="262" rx="18" fill="#ffffff" fill-opacity="0.025" '
+             f'stroke="#ffffff" stroke-opacity="0.08"/>')
+
+    def appear(ms, lo=0.18):
+        f = frac(ms)
+        return (f'<animate attributeName="opacity" dur="{CYCLE}s" repeatCount="indefinite" '
+                f'values="{lo};{lo};1;1;{lo}" keyTimes="0;{f:.4f};{f + 0.004:.4f};0.94;1"/>')
+
+    # lane A: Point-LIO
+    ya = py0 + 82
+    s.append(T(96, ya - 6, "Point‑LIO", 27, STAGE["text"], 700))
+    s.append(T(96, ya + 22, f"{len(stamps)} updates / 5 ms", 18, STAGE["sub"], 500))
+    s.append(f'<line x1="{x0}" y1="{ya}" x2="{x1}" y2="{ya}" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5"/>')
+    for u in stamps:
+        f = frac(u)
+        s.append(f'<rect x="{px(u) - 1.2:.1f}" y="{ya - 30}" width="2.4" height="16" rx="1.2" fill="{STAGE["orange"]}" opacity="0.6">'
+                 f'<animate attributeName="opacity" dur="{CYCLE}s" repeatCount="indefinite" '
+                 f'values="0.15;0.15;1;0.45;0.45;0.15" keyTimes="0;{f:.4f};{f + 0.004:.4f};{f + 0.05:.4f};0.94;1"/></rect>')
+    for p in pts:
+        s.append(f'<circle cx="{px(p):.1f}" cy="{ya}" r="4" fill="#c7cede" opacity="0.6">{appear(p)}</circle>')
+
+    # lane B: Batch-LIO
+    yb = py0 + 196
+    s.append(T(96, yb - 6, "Batch‑LIO", 27, STAGE["text"], 700))
+    s.append(T(96, yb + 22, f"{n_win} updates / 5 ms", 18, STAGE["sub"], 500))
+    for w in range(n_win):
+        a, b = px(w) + 5, px(w + 1) - 5
+        fe = frac(w + 1)
+        fs = frac(w)
+        s.append(f'<rect x="{a:.1f}" y="{yb - 24}" width="{b - a:.1f}" height="48" rx="24" fill="{STAGE["blue"]}" '
+                 f'fill-opacity="0.04" stroke="{STAGE["blue"]}" stroke-opacity="0.35" stroke-width="1.2">'
+                 f'<animate attributeName="fill-opacity" dur="{CYCLE}s" repeatCount="indefinite" '
+                 f'values="0.04;0.04;0.10;0.26;0.14;0.14;0.04" '
+                 f'keyTimes="0;{fs:.4f};{fs + 0.004:.4f};{fe:.4f};{fe + 0.06:.4f};0.94;1"/>'
+                 f'<animate attributeName="stroke-opacity" dur="{CYCLE}s" repeatCount="indefinite" '
+                 f'values="0.35;0.35;1;0.6;0.6;0.35" keyTimes="0;{fe:.4f};{fe + 0.004:.4f};{fe + 0.06:.4f};0.94;1"/></rect>')
+        # one update per window: a pulse at the window end
+        cx = b
+        s.append(f'<circle cx="{cx:.1f}" cy="{yb - 38}" r="6" fill="none" stroke="{STAGE["cyan"]}" stroke-width="2" opacity="0">'
+                 f'<animate attributeName="r" dur="{CYCLE}s" repeatCount="indefinite" values="6;6;22;22" '
+                 f'keyTimes="0;{fe:.4f};{fe + 0.07:.4f};1"/>'
+                 f'<animate attributeName="opacity" dur="{CYCLE}s" repeatCount="indefinite" values="0;0;0.9;0;0" '
+                 f'keyTimes="0;{fe:.4f};{fe + 0.004:.4f};{fe + 0.07:.4f};1"/></circle>')
+        s.append(f'<path d="M{cx - 7:.1f},{yb - 44} L{cx + 7:.1f},{yb - 44} L{cx:.1f},{yb - 32} Z" fill="{STAGE["cyan"]}" opacity="0.6">'
+                 f'<animate attributeName="opacity" dur="{CYCLE}s" repeatCount="indefinite" values="0.2;0.2;1;1;0.2" '
+                 f'keyTimes="0;{fe:.4f};{fe + 0.004:.4f};0.94;1"/></path>')
+    for p in pts:
+        s.append(f'<circle cx="{px(p):.1f}" cy="{yb}" r="4" fill="{STAGE["blue"]}" opacity="0.6">{appear(p, 0.2)}</circle>')
+
+    # time axis
+    yt = py0 + 244
+    for w in range(n_win + 1):
+        s.append(T(px(w), yt, f"{w} ms", 16, STAGE["faint"], 500, "middle"))
+
+    # playhead
+    fend = SWEEP / CYCLE
+    s.append(f'<g opacity="0"><rect x="-1" y="{py0 + 34}" width="2" height="196" fill="url(#head)"/>'
+             f'<rect x="-6" y="{py0 + 34}" width="12" height="196" fill="url(#head)" opacity="0.35" filter="url(#soft)"/>'
+             f'<animateTransform attributeName="transform" type="translate" dur="{CYCLE}s" repeatCount="indefinite" '
+             f'values="{x0} 0;{x1} 0;{x1} 0" keyTimes="0;{fend:.4f};1"/>'
+             f'<animate attributeName="opacity" dur="{CYCLE}s" repeatCount="indefinite" values="0;1;1;0;0" '
+             f'keyTimes="0;0.02;{fend:.4f};{fend + 0.04:.4f};1"/></g>')
+    s.append("</svg>")
+    return "\n".join(s)
+
+
+def speedup(lang):
+    """Each pair uses its own point-wise baseline as 100%."""
+    zh = lang == "zh"
+    s = [svg_open(1100, 350, "Point-LIO / Batch-LIO"),
+         '<rect width="1100" height="350" rx="18" fill="#081426"/>']
+    s.append(T(38, 53, "每帧平均耗时" if zh else "Mean time per frame", 27, "#edf6ff", 700))
+    for x, title, color in [(620, "Point-LIO", "#83a1c9"), (840, "Batch-LIO", "#51edd0")]:
+        s.append(f'<circle cx="{x}" cy="45" r="7" fill="{color}"/>')
+        s.append(T(x+17, 53, title, 22, color, 700))
+    for i, (name, ros, base, batch) in enumerate([
+        ("outdoor_run", "ROS 2", 2.56, 0.54),
+        ("quick-shack", "ROS 2", 12.42, 3.51),
+        ("HKU_MB", "ROS 1", 16.21, 4.56),
+    ]):
+        y = 89 + i * 85
+        s.append(T(38, y+19, name, 24, "#e6f3ff", 700))
+        s.append(T(38, y+45, ros, 17, "#9bb0c9", family=MONO))
+        for dy, value, color in [(0, base, "#83a1c9"), (29, batch, "#51edd0")]:
+            length = 520 * value / base
+            s.append(f'<rect x="248" y="{y+dy}" width="{length:.2f}" height="16" rx="4" fill="{color}"/>')
+            s.append(T(264+length, y+dy+15, f"{value:.2f} ms", 19, color, 500, family=MONO))
+        s.append(T(1058, y+37, f"{base/batch:.1f}×", 43, "#ffffff", 800, "end"))
+    return "\n".join(s + ["</svg>"])
+
+
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace"
 
@@ -22,99 +166,9 @@ THEMES = {
 }
 
 
-def esc(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def text(x, y, s, size, fill, weight=400, anchor="start", family=FONT, extra=""):
     return (f'<text x="{x}" y="{y}" font-family="{family}" font-size="{size}" '
             f'font-weight="{weight}" fill="{fill}" text-anchor="{anchor}" {extra}>{esc(s)}</text>')
-
-
-# ------------------------------------------------------------------ hero
-def point_times(n_windows, per_window, seed=7):
-    """Deterministic, irregular LiDAR point timestamps (ms), a few shared timestamps."""
-    rng = random.Random(seed)
-    ts = []
-    for w in range(n_windows):
-        k = per_window + rng.randint(-2, 2)
-        base = sorted(round(w + rng.uniform(0.04, 0.96), 2) for _ in range(k))
-        ts.extend(base)
-    return ts
-
-
-def hero(t):
-    W, H = 1280, 500
-    x0, x1 = 150, 1200          # timeline extent
-    n_win = 5
-    px = lambda ms: x0 + (x1 - x0) * ms / n_win
-    ts = point_times(n_win, 11)
-    uniq = sorted(set(ts))
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
-         f'role="img" aria-label="Batch-LIO: one EKF update per 1 ms window instead of per timestamp">',
-         '<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
-         f'<stop offset="0" stop-color="{t["bg0"]}"/><stop offset="1" stop-color="{t["bg1"]}"/>'
-         '</linearGradient></defs>',
-         f'<rect width="{W}" height="{H}" rx="18" fill="url(#bg)" stroke="{t["line"]}"/>']
-
-    # title block
-    s.append(text(64, 92, "Batch‑LIO", 60, t["text"], 800, extra='letter-spacing="-1"'))
-    s.append(text(64, 132, "Point‑LIO, re‑batched: one EKF update per 1 ms window.",
-                  21, t["muted"]))
-    # stat chips (right)
-    chips = [("2.3–4.7×", "less compute / frame"), ("bit‑exact", "Point‑LIO at batch_dt = 0")]
-    cx = W - 64
-    for big, small in reversed(chips):
-        w = 214
-        cx -= w
-        s.append(f'<rect x="{cx}" y="46" width="{w}" height="86" rx="12" fill="{t["box"]}" stroke="{t["box_line"]}"/>')
-        s.append(text(cx + w / 2, 88, big, 30, t["accent"], 800, "middle"))
-        s.append(text(cx + w / 2, 116, small, 14, t["muted"], 500, "middle"))
-        cx -= 14
-
-    # --- row 1: Point-LIO
-    y1 = 238
-    s.append(text(64, y1 - 36, "Point‑LIO", 17, t["text"], 700))
-    s.append(text(170, y1 - 36, f"one EKF update per distinct timestamp  ·  {len(uniq)} updates", 15, t["muted"]))
-    s.append(f'<line x1="{x0}" y1="{y1}" x2="{x1}" y2="{y1}" stroke="{t["line"]}" stroke-width="2"/>')
-    for u in uniq:
-        s.append(f'<line x1="{px(u):.1f}" y1="{y1 - 20}" x2="{px(u):.1f}" y2="{y1 - 8}" '
-                 f'stroke="{t["update"]}" stroke-width="2.2" stroke-linecap="round"/>')
-    for v in ts:
-        s.append(f'<circle cx="{px(v):.1f}" cy="{y1}" r="4.2" fill="{t["base"]}"/>')
-
-    # --- row 2: Batch-LIO
-    y2 = 360
-    s.append(text(64, y2 - 50, "Batch‑LIO", 17, t["text"], 700))
-    s.append(text(170, y2 - 50, f"de‑skew to window end, stack residuals, one update per window  ·  {n_win} updates",
-                  15, t["muted"]))
-    for w in range(n_win):
-        a, b = px(w) + 4, px(w + 1) - 4
-        s.append(f'<rect x="{a:.1f}" y="{y2 - 22}" width="{b - a:.1f}" height="44" rx="10" '
-                 f'fill="{t["accent_fill"]}" stroke="{t["accent"]}" stroke-width="1.4"/>')
-    s.append(f'<line x1="{x0}" y1="{y2}" x2="{x1}" y2="{y2}" stroke="{t["line"]}" stroke-width="2"/>')
-    for v in ts:
-        s.append(f'<circle cx="{px(v):.1f}" cy="{y2}" r="4.2" fill="{t["accent"]}"/>')
-    for w in range(n_win):
-        xe = px(w + 1) - 4
-        s.append(f'<path d="M{xe - 7:.1f},{y2 - 38} L{xe + 7:.1f},{y2 - 38} L{xe:.1f},{y2 - 26} Z" fill="{t["update"]}"/>')
-
-    # time axis
-    ya = 412
-    s.append(f'<line x1="{x0}" y1="{ya}" x2="{x1}" y2="{ya}" stroke="{t["line"]}" stroke-width="1.2"/>')
-    for w in range(n_win + 1):
-        s.append(f'<line x1="{px(w):.1f}" y1="{ya}" x2="{px(w):.1f}" y2="{ya + 6}" stroke="{t["line"]}"/>')
-        s.append(text(px(w), ya + 24, f"{w} ms", 13, t["muted"], 500, "middle"))
-    # legend
-    lx, ly = x0, ya + 58
-    s.append(f'<line x1="{lx}" y1="{ly - 11}" x2="{lx}" y2="{ly + 1}" stroke="{t["update"]}" stroke-width="2.2" stroke-linecap="round"/>')
-    s.append(text(lx + 10, ly, "EKF update", 13, t["muted"]))
-    s.append(f'<circle cx="{lx + 104}" cy="{ly - 5}" r="4.2" fill="{t["base"]}"/>')
-    s.append(text(lx + 114, ly, "LiDAR point (Point‑LIO)", 13, t["muted"]))
-    s.append(f'<circle cx="{lx + 290}" cy="{ly - 5}" r="4.2" fill="{t["accent"]}"/>')
-    s.append(text(lx + 300, ly, "LiDAR point in a 1 ms window (Batch‑LIO)", 13, t["muted"]))
-    s.append("</svg>")
-    return "\n".join(s)
 
 
 # -------------------------------------------------------------- pipeline
@@ -134,7 +188,7 @@ def pipeline(t):
     x = 40
     boxes = [
         ("LiDAR scan", "irregular per‑point", "timestamps", False),
-        ("1 ms windows", "group by time,", "not by timestamp", True),
+        ("1 ms windows", "group points in", "short intervals", True),
         ("In‑window de‑skew", "p′ = Exp(ωΔt)·p", "+ R_Iᵀ·v·Δt", True),
         ("KNN + plane fit", "per point, OpenMP", "(batch_omp)", True),
         ("One IEKF update", "row‑stacked residuals", "per window", True),
@@ -185,14 +239,10 @@ def pipeline(t):
     return "\n".join(s)
 
 
-def main():
-    for name, th in THEMES.items():
-        for stem, fn in (("hero", hero), ("pipeline", pipeline)):
-            p = os.path.join(OUT, f"{stem}-{name}.svg")
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(fn(th) + "\n")
-            print("wrote", p)
-
-
 if __name__ == "__main__":
-    main()
+    for name, theme in THEMES.items():
+        with open(os.path.join(OUT, f"pipeline-{name}.svg"), "w", encoding="utf-8") as f:
+            f.write(pipeline(theme) + "\n")
+    for name, markup in [("timing", timing()), ("speed-zh", speedup("zh")), ("speed-en", speedup("en"))]:
+        with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
+            f.write(markup + "\n")

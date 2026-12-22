@@ -1,0 +1,97 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+      Splitter Ratio: 0.52
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Enabled: true
+  Global Options:
+    Background Color: 14; 20; 32
+    Fixed Frame: camera_init
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 2
+      Plane Cell Count: 40
+      Color: 85; 107; 131
+      Alpha: 0.15
+      Offset:
+        X: 0
+        Y: 0
+        Z: -1
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Registered scans
+      Alpha: 0.45
+      Enabled: true
+      Topic:
+        Value: /cloud_registered
+        Depth: 5
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+      Position Transformer: XYZ
+      Color Transformer: AxisColor
+      Axis: Z
+      Autocompute Value Bounds: false
+      Min Value: -1.5
+      Max Value: 6
+      Decay Time: 45
+      Style: Points
+      Size (Pixels): 1
+    - Class: rviz_default_plugins/Path
+      Name: Trajectory
+      Enabled: true
+      Topic:
+        Value: /path
+        Depth: 1
+      Buffer Length: 1
+      Color: 255; 159; 51
+      Line Style: Billboards
+      Line Width: 0.25
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry
+      Enabled: true
+      Topic:
+        Value: /aft_mapped_to_init
+        Depth: 1
+      Keep: 1
+      Angle Tolerance: 0
+      Position Tolerance: 0
+      Covariance:
+        Value: false
+      Shape:
+        Value: Axes
+        Axes Length: 1.5
+        Axes Radius: 0.1
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 62
+      Focal Point:
+        X: 19
+        Y: 0
+        Z: 0
+      Name: Current View
+      Near Clip Distance: 0.01
+      Pitch: 0.85
+      Target Frame: <Fixed Frame>
+      Yaw: 4.16
+Window Geometry:
+  Width: 1280
+  Height: 800
+  Hide Left Dock: false
+  Hide Right Dock: true
+  X: 0
+  Y: 0
