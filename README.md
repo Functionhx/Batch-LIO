@@ -10,18 +10,26 @@
 
 带着 Livox Avia 跑过楼间通道，急转、折返，再回到起点。蓝色是沿途扫描的点云，橙色是 **Batch-LIO** 估计的运动轨迹。
 
-Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光点合并到一次滤波更新里。在两段 ROS 2 回放中，相比逐点模式，**每帧计算加速 3.5–4.7 倍**。
+Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光点合并到一次滤波更新里。在 HILTI 2021 室内实测中，开启可选的代表点地图后，平均每帧耗时从逐点模式的 **7.98 ms 降至 1.86 ms**。
 
 > **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
 ## 性能实测
 
+<img src="docs/assets/hilti.svg" width="100%" alt="HILTI 2021 UZH Run 2 的 889 帧均匹配到真值。逐点、默认分批和代表点地图分别耗时 7.98、6.39 和 1.86 毫秒。">
+
+**同一条路线，三种处理方式。** 在这段 77 米的室内行程中，三种模式都完成了 889 帧。右图将代表点模式的估计轨迹叠在真值上。橙色为真值，青色为估计轨迹，白点沿轨迹示意行进方向。
+
+默认模式保留原始地图。代表点模式只在每个体素内保留少量实测点，缩短查找邻近点的时间。图中为 ROS 2 Jazzy 容器内一次 4 倍速回放，**4.3×** 指代表点模式相对逐点模式的帧处理加速。
+
+[查看真值评测和复现命令](docs/CPU_BENCHMARK.md) · [版本说明](CHANGELOG.md)
+
+<details>
+<summary><b>早期版本的 Avia 回放与消融实验</b></summary>
+
 <img src="docs/assets/speed-zh.svg" width="100%" alt="outdoor_run 从 2.56 降到 0.54 毫秒，quick-shack 从 12.42 降到 3.51 毫秒，HKU_MB 从 16.21 降到 4.56 毫秒。">
 
 每组以该序列的逐点耗时为 100%，条形越短越快。测试平台为 32 核 x86_64。前两组使用 ROS 2 Humble，同一程序切换逐点和 1 ms 分批模式，第三组来自 ROS 1。
-
-<details>
-<summary><b>查看轨迹、窗口长度和多线程实验</b></summary>
 
 - **轨迹**　HKU_MB 全程约 103 m，分批轨迹与逐点基线平均相差 3.1 cm。这些序列没有外部真值，轨迹差异衡量两种模式的一致性。
 - **窗口**　quick-shack 上的 1–2 ms 窗口兼顾速度和轨迹一致性。运动越快，越要留意长窗口带来的漂移。
@@ -56,7 +64,7 @@ Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光�
 
 **只想看效果？** [下载演示短片](docs/assets/batch-lio.mp4)，无需安装 ROS。短片使用 `outdoor_run` 的累积配准点云和里程计轨迹，加速播放并按高度着色。
 
-**已有 ROS 2 bag？** 在仓库根目录运行以下命令。镜像会构建 Batch-LIO、固定版本的 Livox 驱动，并运行去畸变单测。
+**已有 ROS 2 bag？** 在仓库根目录运行以下命令。镜像会构建 Batch-LIO、固定版本的 Livox 驱动，并运行 CPU 单元测试。
 
 ```bash
 docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
@@ -105,21 +113,23 @@ RViz2 中彩色点云为 `/cloud_registered`，黄色轨迹为 `/path`，位姿�
 | 参数 | 默认值 | 用途 |
 |---|---:|---|
 | `batch_dt` | `0.001` | 窗口长度，单位秒。设为 `0.0` 可切回逐点对照 |
+| `map_backend` | `original_cpu` | 可选 `representative_cpu`，每个体素默认保留最多 4 个代表点 |
 | `batch_omp` | `false` | 设为 `true` 开启 OpenMP 并行匹配 |
 | `batch_deskew` | `true` | 补偿窗口内的运动 |
 | `publish.path_max_poses` | `4096` | 限制 RViz 轨迹历史。设为 `0` 可保留全部位姿 |
 
-在已加载工作区的终端中，可用以下命令直接启动多线程模式。
+在已加载工作区的终端中，用以下命令试用代表点地图。开启多线程可另加 `-p batch_omp:=true`。
 
 ```bash
 ros2 run batch_lio batchlio_mapping --ros-args \
   --params-file "$(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml" \
-  -p batch_omp:=true
+  -p map_backend:=representative_cpu \
+  -p representative_prune_radius:=150.0 -p representative_prune_interval:=50
 ```
 
 ## 开发进展
 
-[路线图 #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU 优化 #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [地图与匹配 #7](https://github.com/Functionhx/Batch-LIO/issues/7)
+[版本进展](docs/ROADMAP.md) · [路线图 #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU 优化 #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [地图与匹配 #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
 主线为 CPU 版本。[CUDA 原型 #6](https://github.com/Functionhx/Batch-LIO/issues/6) 和 [Jetson 验证 #8](https://github.com/Functionhx/Batch-LIO/issues/8) 独立跟踪。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
 

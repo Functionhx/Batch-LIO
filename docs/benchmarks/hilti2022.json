@@ -1,0 +1,66 @@
+{
+  "dataset": "hilti2022",
+  "rate": 3.0,
+  "ros": "jazzy",
+  "mapper_sha256": "d581fc2c934b2edadd21274949e39406634a2df4f18a89e8aa18000254a5cdd2",
+  "runs": [
+    {
+      "profile": "point",
+      "parameters": [
+        "batch_dt:=0.0"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 18.31,
+      "rss_mib": 87.29,
+      "ate_m": 0.1089718487877942,
+      "rpe_1s_m": 0.09131858770020944,
+      "mean_ms": 4.6938,
+      "p50_ms": 5.3131,
+      "p95_ms": 8.5537,
+      "p99_ms": 9.5149
+    },
+    {
+      "profile": "batch",
+      "parameters": [
+        "batch_dt:=0.001"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 16.8,
+      "rss_mib": 87.43,
+      "ate_m": 0.17331362003280523,
+      "rpe_1s_m": 0.10260276204403898,
+      "mean_ms": 4.135,
+      "p50_ms": 4.429,
+      "p95_ms": 8.3295,
+      "p99_ms": 8.6719
+    },
+    {
+      "profile": "representative",
+      "parameters": [
+        "batch_dt:=0.001",
+        "map_backend:=representative_cpu",
+        "representative_prune_radius:=150.0",
+        "representative_prune_interval:=50"
+      ],
+      "frames": 737,
+      "matched": 687,
+      "cpu_pct": 8.4,
+      "rss_mib": 84.59,
+      "ate_m": 0.10335308546766726,
+      "rpe_1s_m": 0.07780560186273693,
+      "mean_ms": 1.2096,
+      "p50_ms": 1.2232,
+      "p95_ms": 2.0069,
+      "p99_ms": 2.268
+    }
+  ],
+  "initialization_progress": [
+    "0.0 %",
+    "32.0 %",
+    "72.0 %",
+    "100.0 %"
+  ],
+  "timestamps_sha256": "6738360c7e4ad17dca0df997963a59d67d6049892cb614ebe9b5ab633dc02df9"
+}

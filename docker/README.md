@@ -10,7 +10,7 @@ From the repository root on an x86_64 Linux machine with Docker, run the followi
 docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
 ```
 
-The Ubuntu 24.04 image includes RViz2, a [pinned ROS 2 Livox driver](https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2/tree/524e14a1ec714e427bde729a8f869bb7acd8507d) with its SDK, and the source tree under `/ws/src/batch_lio`. The build compiles both packages and runs the de-skew unit tests. Bag data stays on the host.
+The Ubuntu 24.04 image includes RViz2, a [pinned ROS 2 Livox driver](https://github.com/SMBU-PolarBear-Robotics-Team/livox_ros_driver2/tree/524e14a1ec714e427bde729a8f869bb7acd8507d) with its SDK, and the source tree under `/ws/src/batch_lio`. The build compiles both packages and runs the CPU unit tests. Bag data stays on the host.
 
 ## Check a recording
 

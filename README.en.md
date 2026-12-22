@@ -10,18 +10,26 @@
 
 Follow a Livox Avia down a passage between buildings, around a tight turn and back to the start. The blue cloud shows the registered laser returns. The orange line traces the trajectory estimated by **Batch-LIO**.
 
-Batch-LIO is a CPU-only LiDAR-inertial odometry system. It groups laser returns into 1 ms windows and runs a single filter update for each group. On two ROS 2 recordings, **per-frame processing was 3.5–4.7× faster** than in point-wise mode.
+Batch-LIO is a CPU-only LiDAR-inertial odometry system. It groups laser returns into 1 ms windows and runs a single filter update for each group. On an indoor HILTI 2021 run, the optional representative map cut mean frame time from **7.98 ms in point-wise mode to 1.86 ms**.
 
 > **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
 ## Performance
 
+<img src="docs/assets/hilti.svg" width="100%" alt="All 889 poses matched ground truth on HILTI 2021 UZH Run 2. Point-wise, default batch and representative modes took 7.98, 6.39 and 1.86 ms per frame.">
+
+**One route, three modes.** All three processed 889 frames on this 77 m indoor traverse. The right panel overlays the representative map trajectory in teal on ground truth in orange. A white dot indicates the direction of travel.
+
+The default keeps the original map. The optional representative map retains a few measured points per voxel to speed up neighbor searches. The **4.3×** speedup compares mean frame time in representative and point-wise modes in one ROS 2 Jazzy Docker run at 4× playback.
+
+[Ground-truth results and reproduction](docs/CPU_BENCHMARK.md) · [Release notes](CHANGELOG.md)
+
+<details>
+<summary><b>Earlier Avia benchmarks and ablations</b></summary>
+
 <img src="docs/assets/speed-en.svg" width="100%" alt="Mean frame time fell from 2.56 to 0.54 ms on outdoor_run, 12.42 to 3.51 ms on quick-shack, and 16.21 to 4.56 ms on HKU_MB.">
 
 Each pair of bars uses that sequence’s point-wise time as 100%. Shorter is faster. The first two runs used the same ROS 2 Humble binary in point-wise and 1 ms batch modes. The third used ROS 1. All ran on a 32-core x86_64 CPU.
-
-<details>
-<summary><b>Trajectory agreement, window size and threading</b></summary>
 
 - **Trajectory** · On the 103 m HKU_MB traverse, the batch and point-wise trajectories differed by 3.1 cm on average. These sequences have no external ground truth, so this measures agreement between modes.
 - **Window size** · On quick-shack, 1–2 ms windows balanced speed and trajectory agreement. Longer windows can introduce drift under fast motion.
@@ -56,7 +64,7 @@ Both rows show the same example stream of laser returns. Each orange tick marks 
 
 **Watch without ROS** · [Download the demo](docs/assets/batch-lio.mp4). The accelerated flyover shows the odometry trace on the accumulated registered cloud from `outdoor_run`, colored by height.
 
-**Have a ROS 2 bag?** Build from the repository root. The image builds Batch-LIO and a pinned Livox driver, then runs the de-skew unit tests.
+**Have a ROS 2 bag?** Build from the repository root. The image builds Batch-LIO and a pinned Livox driver, then runs the CPU unit tests.
 
 ```bash
 docker build -f docker/jazzy.Dockerfile -t batch-lio:jazzy .
@@ -105,21 +113,23 @@ RViz2 displays colored scans from `/cloud_registered`, the yellow trail from `/p
 | Parameter | Default | Purpose |
 |---|---:|---|
 | `batch_dt` | `0.001` | Window in seconds. Use `0.0` for the point-wise control |
+| `map_backend` | `original_cpu` | Try `representative_cpu` for up to four representative points per voxel by default |
 | `batch_omp` | `false` | Enable OpenMP point matching |
 | `batch_deskew` | `true` | Compensate for motion within each window |
 | `publish.path_max_poses` | `4096` | Limit RViz path history. Use `0` to retain all poses |
 
-To run with OpenMP in a sourced workspace, use the following command.
+Try the representative map in a sourced workspace. To enable OpenMP, add `-p batch_omp:=true`.
 
 ```bash
 ros2 run batch_lio batchlio_mapping --ros-args \
   --params-file "$(ros2 pkg prefix batch_lio)/share/batch_lio/config/avia.yaml" \
-  -p batch_omp:=true
+  -p map_backend:=representative_cpu \
+  -p representative_prune_radius:=150.0 -p representative_prune_interval:=50
 ```
 
 ## Development
 
-[Roadmap #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU optimizations #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [Mapping and matching #7](https://github.com/Functionhx/Batch-LIO/issues/7)
+[Release status](docs/ROADMAP.md) · [Roadmap #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU optimizations #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [Mapping and matching #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
 The main branch runs on CPU. The [CUDA prototype #6](https://github.com/Functionhx/Batch-LIO/issues/6) and [Jetson validation #8](https://github.com/Functionhx/Batch-LIO/issues/8) are tracked separately. The ROS 1 release is archived at [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic).
 
