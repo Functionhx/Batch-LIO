@@ -8,3 +8,8 @@ map voxels=19621 accepted_updates=20001 rejected=1
 
 [batch-LIO map]  gpu_active=1 gpu_batches=4273 gpu_points=89248 small_cpu_batches=38340 gpu_rebuilds=47 gpu_fallbacks=0 gpu_voxels=1135 gpu_capacity=262144 gpu_rejected_since_reset=0 backend=representative_cuda original_voxels=0 original_points=0 original_capacity=1000000 cpu_voxels=1135 cpu_rejected_insertions=0 cpu_evicted_voxels=42953 prune_events=47 pruned_voxels=42953 cached_query_voxels=0 cached_voxel_refs=0 cache_payload_mib=0
 [batch-LIO map]  gpu_active=0 gpu_batches=0 gpu_points=0 small_cpu_batches=0 gpu_rebuilds=0 gpu_fallbacks=1 backend=representative_cpu original_voxels=0 original_points=0 original_capacity=1000000 cpu_voxels=5338 cpu_rejected_insertions=0 cpu_evicted_voxels=0 prune_events=0 pruned_voxels=0 cached_query_voxels=0 cached_voxel_refs=0 cache_payload_mib=0
+
+Diagnostic row alignment regression test
+memcheck ========= ERROR SUMMARY: 0 errors
+initcheck ========= ERROR SUMMARY: 0 errors
+racecheck ========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

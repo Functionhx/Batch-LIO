@@ -17,7 +17,9 @@ cmake --install "$workspace/build"
 "$workspace/build/test_cuda_map" | tee "$workspace/crossover.log"
 ctest --test-dir "$workspace/build" --output-on-failure -E 'smoke|cuda_map'
 if [[ ${SANITIZE:-0} == 1 ]]; then
-    compute-sanitizer --tool memcheck --error-exitcode=99 "$workspace/build/test_cuda_map" \
-      2>&1 | tee "$workspace/sanitizer.log"
+  for checker in memcheck initcheck racecheck; do
+    compute-sanitizer --tool "$checker" --error-exitcode=99 "$workspace/build/test_cuda_map" \
+      2>&1 | tee "$workspace/sanitizer-$checker.log"
+  done
 fi
 echo "Use export AMENT_PREFIX_PATH=$workspace/install:\$AMENT_PREFIX_PATH before replay."

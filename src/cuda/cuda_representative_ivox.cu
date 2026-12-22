@@ -30,6 +30,9 @@ static_assert(std::is_trivially_copyable<CudaMeasurementInput>::value,
               "CudaMeasurementInput must be CUDA-copyable");
 static_assert(std::is_trivially_copyable<CudaMeasurementConfig>::value,
               "CudaMeasurementConfig must be CUDA-copyable");
+static_assert(offsetof(CudaMeasurementRow, residual) ==
+              offsetof(CudaMeasurementRow, reserved) + sizeof(std::uint32_t),
+              "CUDA diagnostic row must not contain a padding gap before residual");
 static_assert(std::is_trivially_copyable<CudaMeasurementRow>::value,
               "CudaMeasurementRow must be CUDA-copyable");
 static_assert(std::is_trivially_copyable<CudaMeasurementResult>::value,

@@ -75,7 +75,7 @@ docker run --rm --gpus all --network none -u "$(id -u):$(id -g)" \
 - **稀疏匹配** 在三个序列上均有实际贡献。HILTI 2022 的 RPE 从 0.078 m 降至 0.073 m，ATE 从 0.103 m 升至 0.132 m。默认保持关闭。
 - **GPU 分流** 在 HILTI 2021 上，门槛为 512 时，GPU 维护地图，但所有量测仍由 CPU 处理。降至 16 后，22,367 个窗口走 GPU。强制所有窗口走 GPU 后平均耗时从代表点 CPU 的 1.84 ms 升到 8.80 ms。设备端使用独立的浮点平面求解器和信息归约，完整轨迹允许出现数值差异。
 - **查询微基准** 在 256 点时 CPU / GPU 分别用时 36.15 / 43.59 µs，320 点为 47.70 / 43.87 µs，512 点为 94.28 / 46.98 µs。第一个 GPU 更快的采样点为 320。这里测量的是包含传输的邻域查询。全流程还有更新地图、同步、求解和数据搬运成本。
-- **数值验证** 在同一组合成输入上，4,096 次邻域查询与 CPU 参考一致。固定和估计外参两种模式分别验证 512 行的 HᵀH 与 Hᵀz，Compute Sanitizer 的 memcheck 报告 0 个错误。
+- **数值验证** 在同一组合成输入上，4,096 次邻域查询与 CPU 参考一致。固定和估计外参两种模式分别验证 512 行的 HᵀH 与 Hᵀz，额外的 initcheck 检查发现诊断行的对齐间隙未初始化。改为显式置零后，Compute Sanitizer 的 memcheck、initcheck、racecheck 均为 0 错误。
 - **回退与容量** 隐藏 GPU 后，CUDA 版回退到 CPU 镜像，在 quick-shack 上写出 470 条状态记录。另一轮将裁剪半径缩至 4 m，触发 47 次重建，最终 CPU 与 GPU 各保留 1,135 个体素。两轮为功能检查，未用于速度对比。
 
 原始记录 · [HILTI 2021](benchmarks/backends/hilti2021.json) · [HILTI 2022](benchmarks/backends/hilti2022.json) · [TIERS](benchmarks/backends/tiers_ouster.json) · [查询分流](benchmarks/backends/crossover.csv) · [数值与回退检查](benchmarks/backends/gpu-checks.txt) · [v1.0 其余策略消融](https://github.com/Functionhx/Batch-LIO/releases/download/v1.0/HILTI-2021-ablation.json)

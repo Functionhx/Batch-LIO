@@ -219,6 +219,10 @@ int main() {
             const PlaneModel plane = batchlio::FitPlaneFromNeighbors(
                 neighbors, measurement_config.plane_threshold);
             const auto& actual = measurement_rows[i];
+            if (actual.reserved != 0U) {
+                std::cerr << "Uninitialized CUDA diagnostic row " << i << '\n';
+                return 1;
+            }
             if (!plane.valid) {
                 if (actual.valid != 0) {
                     std::cerr << "unexpected valid CUDA measurement row " << i << '\n';

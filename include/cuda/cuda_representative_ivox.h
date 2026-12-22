@@ -221,6 +221,9 @@ struct CudaMeasurementRow {
     int map_insert_allowed = 1;
     Point3f world_point{};
     PlaneModel plane{};
+    // Diagnostic copies transfer the entire row. Initialize the alignment
+    // gap before the first double instead of copying uninitialized padding.
+    std::uint32_t reserved = 0;
     double residual = 0.0;
     double robust_weight = 1.0;
     double h[kCudaMeasurementJacobianColumns]{};
