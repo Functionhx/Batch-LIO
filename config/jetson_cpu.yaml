@@ -1,0 +1,10 @@
+# Overlay after the sensor YAML. Keep scan calibration and topics in that file.
+# With TensorRT running on the GPU, keep all 1 ms LIO updates on the CPU.
+/**:
+  ros__parameters:
+    map_backend: representative_cpu
+    batch_dt: 0.001
+    batch_deskew: true
+    batch_omp: false
+    representative_prune_radius: 150.0
+    representative_prune_interval: 50

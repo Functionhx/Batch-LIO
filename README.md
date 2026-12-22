@@ -10,9 +10,9 @@
 
 带着 Livox Avia 跑过楼间通道，急转、折返，再回到起点。蓝色是沿途扫描的点云，橙色是 **Batch-LIO** 估计的运动轨迹。
 
-Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光点合并到一次滤波更新里。在 HILTI 2021 室内实测中，开启可选的代表点地图后，平均每帧耗时从逐点模式的 **7.98 ms 降至 1.86 ms**。
+Batch-LIO 是一套默认在 CPU 上运行的激光惯性里程计。它把 1 毫秒内的激光点合并到一次滤波更新里。在 HILTI 2021 室内实测中，开启可选的代表点地图后，平均每帧耗时从逐点模式的 **7.98 ms 降至 1.86 ms**。
 
-> **ROS 2 Humble / Jazzy** · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
+> **ROS 2 Humble / Jazzy** · [Jetson AGX Orin 实测](docs/JETSON.md) · **Livox Avia / Horizon · Ouster-64 · Velodyne-16** · [MIT](LICENSE)
 
 ## 性能实测
 
@@ -39,6 +39,14 @@ Batch-LIO 是一套纯 CPU 激光惯性里程计。它把 1 毫秒内的激光�
 [ROS 2 实验记录](docs/RESULTS_ROS2.md) · [ROS 1 对照与消融](docs/RESULTS.md) · [实验脚本](scripts/)
 
 </details>
+
+### Jetson 上的里程计与感知
+
+在 **Jetson AGX Orin 64 GB** 上，用 CPU 计算里程计，把 GPU 留给 TensorRT。在一次 HILTI 2021 原速回放中，GPU 平均利用率为 97.0%，全部 889 帧都匹配到真值。从雷达回调到位姿发布，P95 延迟单跑为 **28.0 ms**，并发为 **28.4 ms**。
+
+<img src="docs/assets/jetson.svg" width="100%" alt="AGX Orin 单跑与并发推理时的延迟、GPU 与 SoC 供电轨功耗、峰值结温和功耗曲线">
+
+[使用 Jetson CPU 配置](config/jetson_cpu.yaml) · [实机测试与共享 GPU 压力对照](docs/JETSON.md)
 
 ## 这 1 毫秒里发生了什么
 
@@ -131,7 +139,7 @@ ros2 run batch_lio batchlio_mapping --ros-args \
 
 [版本进展](docs/ROADMAP.md) · [路线图 #9](https://github.com/Functionhx/Batch-LIO/issues/9) · [CPU 优化 #5](https://github.com/Functionhx/Batch-LIO/issues/5) · [地图与匹配 #7](https://github.com/Functionhx/Batch-LIO/issues/7)
 
-默认使用 CPU。主线新增[稀疏 GICP 和可选 CUDA 实验](docs/ACCELERATED.md)，附三组实测数据。小窗口下推荐 CPU。[Jetson 实机验证](docs/JETSON.md) 仍在等待设备。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
+默认使用 CPU。主线新增[稀疏 GICP 和可选 CUDA 实验](docs/ACCELERATED.md)，附三组实测数据。小窗口下推荐 CPU。[Jetson 实测报告](docs/JETSON.md) 包含与 TensorRT 并发时的延迟、功耗和温度。ROS 1 版本保存在 [ros1-noetic](https://github.com/Functionhx/Batch-LIO/tree/ros1-noetic)。
 
 ## 致谢与许可
 

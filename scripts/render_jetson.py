@@ -34,7 +34,7 @@ def draw(report, samples):
     content = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 402" width="1120" height="402" '
         'font-family="Inter,Segoe UI,Arial,sans-serif" role="img">',
-        '<title>Jetson AGX Orin · LiDAR odometry with and without TensorRT inference</title>',
+        '<title>Jetson · LiDAR odometry with and without TensorRT inference</title>',
         '<rect width="1120" height="402" rx="18" fill="#081426"/>',
     ]
 
@@ -42,8 +42,14 @@ def draw(report, samples):
         content.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" '
                        f'font-weight="{weight}" text-anchor="{anchor}">{value}</text>')
 
-    text(40, 55, 'Jetson AGX Orin', 34, weight=700)
-    text(40, 91, 'HILTI 2021   /   1× replay   /   1 ms windows', color='#a5bcd7')
+    board = 'Jetson AGX Orin' if any(c.startswith('nvidia,p3701-')
+                                      for c in report.get('compatible', [])) else 'Jetson'
+    mode = 'CPU odometry' if report['profile'] == 'representative' else 'Shared GPU'
+    dataset = report['solo']['reports'][0]['dataset']
+    label = {'hilti2021': 'HILTI 2021', 'hilti2022': 'HILTI 2022',
+             'tiers_ouster': 'TIERS OutdoorRoad'}[dataset]
+    text(40, 55, board, 34, weight=700)
+    text(40, 91, f'{label}   /   {mode}   /   1× replay', color='#a5bcd7')
     text(634, 56, 'GPU + SoC rail power', 25, weight=700)
     text(1074, 56, 'watts', color='#a5bcd7', anchor='end')
     for j in range(3):
