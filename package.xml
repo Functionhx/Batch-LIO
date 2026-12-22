@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>batch_lio</name>
-  <version>0.0.0</version>
-  <description>batch-LIO: batch-wise Point-LIO with intra-window deskew (ROS2 Humble port).</description>
+  <version>1.0.0</version>
+  <description>Batch-LIO CPU LiDAR-inertial odometry for ROS 2 Humble and Jazzy.</description>
   <maintainer email="dev@livoxtech.com">batch-lio</maintainer>
   <license>MIT</license>
   <author email="hdj65822@connect.hku.hk">Dongjiao He (Point-LIO)</author>

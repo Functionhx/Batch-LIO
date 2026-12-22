@@ -43,3 +43,14 @@ inline Eigen::Vector3d deskew_point(const Eigen::Vector3d& p_body, double dt,
   const Eigen::Vector3d Tj = R_I.transpose() * vel * dt;
   return Rj * p_body + Tj;
 }
+
+// The fixed-extrinsic EKF Jacobian is formed around the point expressed in the
+// IMU frame.  When the extrinsic itself is estimated, Point-LIO instead keeps
+// the LiDAR-frame point and adds separate extrinsic Jacobian columns.
+inline Eigen::Vector3d deskew_rotation_jacobian_point(
+    const Eigen::Vector3d& p_lidar,
+    bool extrinsic_estimation,
+    const Eigen::Matrix3d& R_L_I,
+    const Eigen::Vector3d& T_L_I) {
+  return extrinsic_estimation ? p_lidar : R_L_I * p_lidar + T_L_I;
+}

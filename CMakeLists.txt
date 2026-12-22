@@ -62,7 +62,8 @@ add_executable(batchlio_mapping
   src/parameters.cpp
   src/preprocess.cpp
   src/Estimator.cpp
-  src/IMU_Processing.cpp)
+  src/IMU_Processing.cpp
+  src/stage_profiler.cpp)
 target_link_libraries(batchlio_mapping
   ${PCL_LIBRARIES} Eigen3::Eigen OpenMP::OpenMP_CXX)
 ament_target_dependencies(batchlio_mapping
@@ -80,6 +81,40 @@ if(BUILD_TESTING)
   ament_add_gtest(test_deskew test/test_deskew.cpp)
   target_include_directories(test_deskew PRIVATE ${EIGEN3_INCLUDE_DIR} src)
   target_link_libraries(test_deskew Eigen3::Eigen)
+
+  ament_add_gtest(test_representative_ivox test/test_representative_ivox.cpp)
+  target_include_directories(test_representative_ivox PRIVATE include)
+
+  ament_add_gtest(test_information_update test/test_information_update.cpp)
+  target_include_directories(test_information_update PRIVATE include ${EIGEN3_INCLUDE_DIR})
+  target_link_libraries(test_information_update Eigen3::Eigen)
+
+  ament_add_gtest(test_adaptive_measurement test/test_adaptive_measurement.cpp)
+  target_include_directories(test_adaptive_measurement PRIVATE include)
+
+  ament_add_gtest(test_preprocess_utils test/test_preprocess_utils.cpp)
+  target_include_directories(test_preprocess_utils PRIVATE include)
+
+  ament_add_gtest(test_config_validation test/test_config_validation.cpp)
+  target_include_directories(test_config_validation PRIVATE include)
+
+  ament_add_gtest(test_ivox test/test_ivox.cpp)
+  target_include_directories(test_ivox PRIVATE include ${PCL_INCLUDE_DIRS})
+  target_link_libraries(test_ivox ${PCL_LIBRARIES} OpenMP::OpenMP_CXX)
+
+  ament_add_gtest(test_gravity_alignment test/test_gravity_alignment.cpp)
+  target_include_directories(test_gravity_alignment PRIVATE include ${EIGEN3_INCLUDE_DIR})
+  target_link_libraries(test_gravity_alignment Eigen3::Eigen)
+
+  ament_add_gtest(test_common_utils test/test_common_utils.cpp)
+  target_include_directories(test_common_utils PRIVATE include ${PCL_INCLUDE_DIRS})
+  target_link_libraries(test_common_utils ${PCL_LIBRARIES} Eigen3::Eigen)
+  ament_target_dependencies(test_common_utils rclcpp sensor_msgs)
+
+  ament_add_gtest(test_stage_profiler
+    test/test_stage_profiler.cpp src/stage_profiler.cpp)
+  target_include_directories(test_stage_profiler PRIVATE include)
+  target_link_libraries(test_stage_profiler OpenMP::OpenMP_CXX)
 
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_smoke.py TIMEOUT 180)

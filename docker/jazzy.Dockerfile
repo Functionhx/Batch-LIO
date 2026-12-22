@@ -43,5 +43,5 @@ SHELL ["/bin/bash", "-c"]
 RUN source /opt/ros/jazzy/setup.bash \
     && MAKEFLAGS=-j3 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release \
     && source install/setup.bash \
-    && colcon test --packages-select batch_lio --return-code-on-test-failure --ctest-args -R test_deskew \
+    && colcon test --packages-select batch_lio --return-code-on-test-failure --ctest-args -E test_test_smoke \
     && colcon test-result --verbose

@@ -39,7 +39,6 @@
 #include <vector>
 #include <cstdlib>
 
-#include <boost/bind.hpp>
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 #include <Eigen/Dense>
@@ -61,15 +60,52 @@ using namespace Eigen;
 template<typename T>
 struct dyn_share_modified
 {
-	bool valid;
-	bool converge;
-	T M_Noise;
+	bool valid = true;
+	bool converge = false;
+	T M_Noise = T(0);
 	Eigen::Matrix<T, Eigen::Dynamic, 1> z;
 	Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic> h_x;
+	// Optional fixed-size sufficient statistics produced by the CPU
+	// measurement path. They replace an m x 12 host Jacobian without changing
+	// the historical small-/large-measurement noise scaling below.
+	bool information_valid = false;
+	int information_rows = 0;
+	Eigen::Matrix<T, 12, 12> hth;
+	Eigen::Matrix<T, 12, 1> htz;
 	Eigen::Matrix<T, 6, 1> z_IMU;
 	Eigen::Matrix<T, 6, 1> R_IMU;
 	bool satu_check[6];
 };
+
+// Algebraically equivalent fixed-information form of the two update branches
+// historically used by Batch-LIO. For rows < StateDof, M_Noise is treated as
+// covariance (weight 1/R); otherwise the original code treats it as an
+// information weight. The discontinuity is retained deliberately for
+// trajectory compatibility and covered by a regression test.
+template<typename T, int StateDof>
+bool ComputeBatchInformationUpdate(
+	const Eigen::Matrix<T, StateDof, StateDof>& prior_covariance,
+	const Eigen::Matrix<T, 12, 12>& hth,
+	const Eigen::Matrix<T, 12, 1>& htz,
+	int measurement_rows,
+	T measurement_noise,
+	Eigen::Matrix<T, StateDof, 1>& increment,
+	Eigen::Matrix<T, StateDof, StateDof>& posterior_covariance)
+{
+	if (measurement_rows <= 0 || !(measurement_noise > T(0)) || !std::isfinite(measurement_noise) ||
+		!prior_covariance.allFinite() || !hth.allFinite() || !htz.allFinite())
+	{
+		return false;
+	}
+	const T information_weight =
+		StateDof > measurement_rows ? T(1) / measurement_noise : measurement_noise;
+	Eigen::Matrix<T, StateDof, StateDof> posterior_information = prior_covariance.inverse();
+	posterior_information.template block<12, 12>(0, 0) += information_weight * hth;
+	posterior_covariance = posterior_information.inverse();
+	increment = posterior_covariance.template block<StateDof, 12>(0, 0) *
+		(information_weight * htz);
+	return posterior_covariance.allFinite() && increment.allFinite();
+}
 
 template<typename state, int process_noise_dof, typename input = state, typename measurement=state, int measurement_noise_dof=0>
 class esekf{
@@ -101,8 +137,8 @@ public:
 	typedef Eigen::Matrix<scalar_type, measurement_noise_dof, measurement_noise_dof> measurementnoisecovariance;
 	typedef Eigen::Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> measurementnoisecovariance_dyn;
 
-	esekf(const state &x = state(),
-		const cov  &P = cov::Identity()): x_(x), P_(P){};
+		esekf(const state &x = state(),
+			const cov  &P = cov::Identity()): P_(P), x_(x){};
 
 	void init_dyn_share_modified_2h(processModel f_in, processMatrix1 f_x_in, measurementModel_dyn_share_modified_cov h_dyn_share_in1)
 	{
@@ -187,17 +223,33 @@ public:
 		int dof_Measurement;
 		double m_noise;
 		for(int i=0; i<maximum_iter; i++)
-		{
-			dyn_share.valid = true;
-			h_dyn_share_modified_1(x_, P_.template block<3, 3>(0, 0), P_. template block<3, 3>(3, 3), dyn_share);
+			{
+				dyn_share.valid = true;
+				dyn_share.information_valid = false;
+				dyn_share.information_rows = 0;
+				h_dyn_share_modified_1(x_, P_.template block<3, 3>(0, 0), P_. template block<3, 3>(3, 3), dyn_share);
 			if(! dyn_share.valid)
 			{
 				return false;
 				// continue;
 			}
-			Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> z = dyn_share.z;
+				if (dyn_share.information_valid)
+				{
+					Matrix<scalar_type, n, 1> dx_information;
+					Matrix<scalar_type, n, n> posterior_covariance;
+					if (!ComputeBatchInformationUpdate<scalar_type, n>(
+							P_, dyn_share.hth, dyn_share.htz, dyn_share.information_rows,
+							dyn_share.M_Noise, dx_information, posterior_covariance))
+					{
+						return false;
+					}
+					x_.boxplus(dx_information);
+					P_ = posterior_covariance;
+					continue;
+				}
+				const auto& z = dyn_share.z;
 			// Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> R = dyn_share.R; 
-			Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_x = dyn_share.h_x;
+			const auto& h_x = dyn_share.h_x;
 			// Matrix<scalar_type, Eigen::Dynamic, Eigen::Dynamic> h_v = dyn_share.h_v;
 			dof_Measurement = h_x.rows();
 			m_noise = dyn_share.M_Noise;

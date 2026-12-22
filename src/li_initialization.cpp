@@ -1,48 +1,94 @@
 #include "li_initialization.h"
-bool data_accum_finished = false, data_accum_start = false, online_calib_finish = false, refine_print = false;
-int frame_num_init = 0;
-double time_lag_IMU_wtr_lidar = 0.0, move_start_time = 0.0, online_calib_starts_time = 0.0; //, mean_acc_norm = 9.81;
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
 double imu_first_time = 0.0;
 bool lose_lid = false;
 double timediff_imu_wrt_lidar = 0.0;
-bool timediff_set_flg = false;
-V3D gravity_lio = V3D::Zero();
-mutex mtx_buffer;
 sensor_msgs::msg::Imu imu_last, imu_next;
-// sensor_msgs::msg::Imu::ConstSharedPtr imu_last_ptr;
 PointCloudXYZI::Ptr  ptr_con(new PointCloudXYZI());
 
-condition_variable sig_buffer;
 int scan_count = 0;
-int frame_ct = 0, wait_num = 0;
-std::mutex m_time;
-bool lidar_pushed = false, imu_pushed = false;
+int frame_ct = 0;
+bool lidar_pushed = false;
 std::deque<PointCloudXYZI::Ptr>  lidar_buffer;
 std::deque<double>               time_buffer;
 std::deque<sensor_msgs::msg::Imu::SharedPtr> imu_deque;
 
-void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg) 
-{
-    // mtx_buffer.lock();
-    scan_count ++;
-    if (stamp_to_sec(msg->header.stamp) < last_timestamp_lidar)
-    {
-        RCLCPP_ERROR(rclcpp::get_logger("batch_lio"),"lidar loop back, clear buffer");
-        // lidar_buffer.shrink_to_fit();
+namespace {
 
-        // mtx_buffer.unlock();
-        // sig_buffer.notify_all();
+constexpr double kTimeRollbackResetThresholdSeconds = 0.5;
+
+void ResetSensorBuffersForTimeRollback() {
+    lidar_buffer.clear();
+    time_buffer.clear();
+    imu_deque.clear();
+    Measures.imu.clear();
+    ptr_con->clear();
+    lidar_pushed = false;
+    frame_ct = 0;
+    scan_count = 0;
+    last_timestamp_lidar = -1.0;
+    last_timestamp_imu = -1.0;
+    flg_reset = true;
+}
+
+void EnqueueProcessedCloud(const PointCloudXYZI::Ptr& cloud, double timestamp) {
+    if (!cloud || cloud->empty()) return;
+    if (!con_frame) {
+        lidar_buffer.emplace_back(cloud);
+        time_buffer.emplace_back(timestamp);
         return;
     }
 
-    last_timestamp_lidar = stamp_to_sec(msg->header.stamp);
-    // printf("check lidar time %f\n", last_timestamp_lidar);
-    // if (abs(last_timestamp_imu - last_timestamp_lidar) > 1.0 && !timediff_set_flg && !imu_deque.empty()) {
-    //     timediff_set_flg = true;
-    //     timediff_imu_wrt_lidar = last_timestamp_imu - last_timestamp_lidar;
-    //     printf("Self sync IMU and LiDAR, HARD time lag is %.10lf \n \n", timediff_imu_wrt_lidar);
-    // }
+    if (frame_ct == 0) time_con = timestamp;
+    ptr_con->reserve(ptr_con->size() + cloud->size());
+    for (const PointType& input : cloud->points) {
+        PointType point = input;
+        point.curvature += static_cast<float>((timestamp - time_con) * 1000.0);
+        ptr_con->push_back(point);
+    }
+    ++frame_ct;
+    if (frame_ct >= con_frame_num) {
+        PointCloudXYZI::Ptr combined(new PointCloudXYZI());
+        combined->swap(*ptr_con);
+        lidar_buffer.emplace_back(std::move(combined));
+        time_buffer.emplace_back(time_con);
+        frame_ct = 0;
+    }
+}
 
+double MaximumPointOffsetMs(const PointCloudXYZI& cloud) {
+    double end_time = 0.0;
+    for (const PointType& point : cloud.points) {
+        if (std::isfinite(point.curvature)) {
+            end_time = std::max(end_time, static_cast<double>(point.curvature));
+        }
+    }
+    return end_time;
+}
+
+}  // namespace
+
+void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg) 
+{
+    scan_count ++;
+    const double timestamp = stamp_to_sec(msg->header.stamp);
+    if (timestamp < last_timestamp_lidar)
+    {
+        if (last_timestamp_lidar - timestamp < kTimeRollbackResetThresholdSeconds) {
+            RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                        "dropping out-of-order LiDAR packet (%.6f < %.6f)",
+                        timestamp, last_timestamp_lidar);
+            return;
+        }
+        RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                    "LiDAR time rolled back; resetting sensor buffers and estimator");
+        ResetSensorBuffersForTimeRollback();
+    }
+
+    last_timestamp_lidar = timestamp;
     if ((lidar_type == VELO16 || lidar_type == OUST64 || lidar_type == HESAIxt32) && cut_frame_init) {
         deque<PointCloudXYZI::Ptr> ptr;
         deque<double> timestamp_lidar;
@@ -56,69 +102,30 @@ void standard_pcl_cbk(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
     }
     else
     {
-    PointCloudXYZI::Ptr  ptr(new PointCloudXYZI(20000,1));
-    p_pre->process(msg, ptr);
-    if (con_frame)
-    {
-        if (frame_ct == 0)
-        {
-            time_con = last_timestamp_lidar; //stamp_to_sec(msg->header.stamp);
-        }
-        if (frame_ct < 10)
-        {
-            for (int i = 0; i < ptr->size(); i++)
-            {
-                ptr->points[i].curvature += (last_timestamp_lidar - time_con) * 1000;
-                ptr_con->push_back(ptr->points[i]);
-            }
-            frame_ct ++;
-        }
-        else
-        {
-            PointCloudXYZI::Ptr  ptr_con_i(new PointCloudXYZI(10000,1));
-            // cout << "ptr div num:" << ptr_div->size() << endl;
-            *ptr_con_i = *ptr_con;
-            lidar_buffer.push_back(ptr_con_i);
-            double time_con_i = time_con;
-            time_buffer.push_back(time_con_i);
-            ptr_con->clear();
-            frame_ct = 0;
-        }
+        PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
+        p_pre->process(msg, ptr);
+        EnqueueProcessedCloud(ptr, timestamp);
     }
-    else
-    { 
-        if (ptr->points.size() > 0)
-        {
-            lidar_buffer.emplace_back(ptr);
-            time_buffer.emplace_back(stamp_to_sec(msg->header.stamp));
-        }
-    }
-    }
-    // mtx_buffer.unlock();
-    // sig_buffer.notify_all();
 }
 
 void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg) 
 {
-    // mtx_buffer.lock();
     scan_count ++;
-    if (stamp_to_sec(msg->header.stamp) < last_timestamp_lidar)
+    const double timestamp = stamp_to_sec(msg->header.stamp);
+    if (timestamp < last_timestamp_lidar)
     {
-        RCLCPP_ERROR(rclcpp::get_logger("batch_lio"),"lidar loop back, clear buffer");
-
-        // mtx_buffer.unlock();
-        // sig_buffer.notify_all();
-        return;
-        // lidar_buffer.shrink_to_fit();
+        if (last_timestamp_lidar - timestamp < kTimeRollbackResetThresholdSeconds) {
+            RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                        "dropping out-of-order LiDAR packet (%.6f < %.6f)",
+                        timestamp, last_timestamp_lidar);
+            return;
+        }
+        RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                    "LiDAR time rolled back; resetting sensor buffers and estimator");
+        ResetSensorBuffersForTimeRollback();
     }
 
-    last_timestamp_lidar = stamp_to_sec(msg->header.stamp);    
-    // if (abs(last_timestamp_imu - last_timestamp_lidar) > 1.0 && !timediff_set_flg && !imu_deque.empty()) {
-    //     timediff_set_flg = true;
-    //     timediff_imu_wrt_lidar = last_timestamp_imu - last_timestamp_lidar;
-    //     printf("Self sync IMU and LiDAR, HARD time lag is %.10lf \n \n", timediff_imu_wrt_lidar);
-    // }
-
+    last_timestamp_lidar = timestamp;
     if (cut_frame_init) {
         deque<PointCloudXYZI::Ptr> ptr;
         deque<double> timestamp_lidar;
@@ -133,75 +140,51 @@ void livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstSharedPtr &msg)
     }
     else
     {
-    PointCloudXYZI::Ptr  ptr(new PointCloudXYZI(10000,1));
-    p_pre->process(msg, ptr); 
-    if (con_frame)
-    {
-        if (frame_ct == 0)
-        {
-            time_con = last_timestamp_lidar; //stamp_to_sec(msg->header.stamp);
-        }
-        if (frame_ct < 10)
-        {
-            for (int i = 0; i < ptr->size(); i++)
-            {
-                ptr->points[i].curvature += (last_timestamp_lidar - time_con) * 1000;
-                ptr_con->push_back(ptr->points[i]);
-            }
-            frame_ct ++;
-        }
-        else
-        {
-            PointCloudXYZI::Ptr  ptr_con_i(new PointCloudXYZI(10000,1));
-            // cout << "ptr div num:" << ptr_div->size() << endl;
-            *ptr_con_i = *ptr_con;
-            double time_con_i = time_con;
-            lidar_buffer.push_back(ptr_con_i);
-            time_buffer.push_back(time_con_i);
-            ptr_con->clear();
-            frame_ct = 0;
-        }
+        PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
+        p_pre->process(msg, ptr);
+        EnqueueProcessedCloud(ptr, timestamp);
     }
-    else
-    {
-        if (ptr->points.size() > 0)
-        {
-            lidar_buffer.emplace_back(ptr);
-            time_buffer.emplace_back(stamp_to_sec(msg->header.stamp));
-        }
-    }
-    }
-    // mtx_buffer.unlock();
-    // sig_buffer.notify_all();
 }
 
 void imu_cbk(const sensor_msgs::msg::Imu::ConstSharedPtr &msg_in) 
 {
-    // mtx_buffer.lock();
-
-    // publish_count ++;
     sensor_msgs::msg::Imu::SharedPtr msg(new sensor_msgs::msg::Imu(*msg_in));
 
-    msg->header.stamp = stamp_from_sec(stamp_to_sec(msg->header.stamp) - timediff_imu_wrt_lidar - time_lag_IMU_wtr_lidar);
+    msg->header.stamp = stamp_from_sec(
+        stamp_to_sec(msg->header.stamp) - timediff_imu_wrt_lidar);
 
-    double timestamp = stamp_to_sec(msg->header.stamp);
-    // printf("time_diff%f, %f, %f\n", last_timestamp_imu - timestamp, last_timestamp_imu, timestamp);
+    const double timestamp = stamp_to_sec(msg->header.stamp);
+
+    const auto& acc = msg->linear_acceleration;
+    const auto& gyr = msg->angular_velocity;
+    if (!std::isfinite(timestamp) ||
+        !std::isfinite(acc.x) || !std::isfinite(acc.y) || !std::isfinite(acc.z) ||
+        !std::isfinite(gyr.x) || !std::isfinite(gyr.y) || !std::isfinite(gyr.z))
+    {
+        static std::uint64_t invalid_imu_count = 0;
+        ++invalid_imu_count;
+        if (invalid_imu_count == 1 || invalid_imu_count % 1000 == 0) {
+            RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                        "dropping non-finite IMU sample (count=%llu)",
+                        static_cast<unsigned long long>(invalid_imu_count));
+        }
+        return;
+    }
 
     if (timestamp < last_timestamp_imu)
     {
-        RCLCPP_ERROR(rclcpp::get_logger("batch_lio"),"imu loop back, clear deque");
-        // imu_deque.shrink_to_fit();
-        // cout << "check time:" << timestamp << ";" << last_timestamp_imu << endl;
-        // printf("time_diff%f, %f, %f\n", last_timestamp_imu - timestamp, last_timestamp_imu, timestamp);
-        
-        // mtx_buffer.unlock();
-        // sig_buffer.notify_all();
-        return;
+        if (last_timestamp_imu - timestamp < kTimeRollbackResetThresholdSeconds) {
+            RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                        "dropping out-of-order IMU packet (%.6f < %.6f)",
+                        timestamp, last_timestamp_imu);
+            return;
+        }
+        RCLCPP_WARN(rclcpp::get_logger("batch_lio"),
+                    "IMU time rolled back; resetting sensor buffers and estimator");
+        ResetSensorBuffersForTimeRollback();
     }
     imu_deque.emplace_back(msg);
     last_timestamp_imu = timestamp;
-    // mtx_buffer.unlock();
-    // sig_buffer.notify_all();
 }
 
 bool sync_packages(MeasureGroup &meas)
@@ -215,6 +198,7 @@ bool sync_packages(MeasureGroup &meas)
             {
                 meas.lidar = lidar_buffer.front();
                 meas.lidar_beg_time = time_buffer.front();
+                meas.imu.clear();
                 lose_lid = false;
                 if(meas.lidar->points.size() < 1) 
                 {
@@ -224,14 +208,7 @@ bool sync_packages(MeasureGroup &meas)
                 }
                 else
                 {
-                    double end_time = meas.lidar->points.back().curvature;
-                    for (auto pt: meas.lidar->points)
-                    {
-                        if (pt.curvature > end_time)
-                        {
-                            end_time = pt.curvature;
-                        }
-                    }
+                    const double end_time = MaximumPointOffsetMs(*meas.lidar);
                     lidar_end_time = meas.lidar_beg_time + end_time / double(1000);
                     meas.lidar_last_time = lidar_end_time;
                 }
@@ -263,6 +240,9 @@ bool sync_packages(MeasureGroup &meas)
         lose_lid = false;
         meas.lidar = lidar_buffer.front();
         meas.lidar_beg_time = time_buffer.front();
+        // MeasureGroup is reused globally. Keeping old IMU pointers here made
+        // initialization reprocess every earlier sample and grow without bound.
+        meas.imu.clear();
         if(meas.lidar->points.size() < 1) 
         {
             cout << "lose lidar" << endl;
@@ -273,14 +253,7 @@ bool sync_packages(MeasureGroup &meas)
         }
         else
         {
-            double end_time = meas.lidar->points.back().curvature;
-            for (auto pt: meas.lidar->points)
-            {
-                if (pt.curvature > end_time)
-                {
-                    end_time = pt.curvature;
-                }
-            }
+            const double end_time = MaximumPointOffsetMs(*meas.lidar);
             lidar_end_time = meas.lidar_beg_time + end_time / double(1000);
             // cout << "check time lidar:" << end_time << endl;
             meas.lidar_last_time = lidar_end_time;
@@ -297,14 +270,13 @@ bool sync_packages(MeasureGroup &meas)
         return false;
     }
 
-    if (!lose_lid && !imu_pushed)
+    if (!lose_lid)
     { 
         /*** push imu data, and pop from imu buffer ***/
         if (p_imu->imu_need_init_)
         {
             double imu_time = stamp_to_sec(imu_deque.front()->header.stamp);
             imu_next = *(imu_deque.front());
-            meas.imu.shrink_to_fit();
             while (imu_time < lidar_end_time)
             {
                 meas.imu.emplace_back(imu_deque.front());
@@ -315,17 +287,14 @@ bool sync_packages(MeasureGroup &meas)
                 imu_next = *(imu_deque.front());
             }
         }
-        imu_pushed = true;
     }
 
-    if (lose_lid && !imu_pushed)
+    if (lose_lid)
     { 
         /*** push imu data, and pop from imu buffer ***/
         if (p_imu->imu_need_init_)
         {
             double imu_time = stamp_to_sec(imu_deque.front()->header.stamp);
-            meas.imu.shrink_to_fit();
-
             imu_next = *(imu_deque.front());
             while (imu_time < meas.lidar_beg_time + lidar_time_inte)
             {
@@ -337,13 +306,11 @@ bool sync_packages(MeasureGroup &meas)
                 imu_next = *(imu_deque.front());
             }
         }
-        imu_pushed = true;
     }
 
     lidar_buffer.pop_front();
     time_buffer.pop_front();
     lidar_pushed = false;
-    imu_pushed = false;
     return true;
     }
 }

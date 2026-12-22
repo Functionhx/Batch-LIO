@@ -34,13 +34,15 @@
 extern bool is_first_frame;
 extern double lidar_end_time, first_lidar_time, time_con;
 extern double last_timestamp_lidar, last_timestamp_imu;
-extern int path_max_poses;
 extern int pcd_index;
 extern IVoxType::Options ivox_options_;
 extern int ivox_nearby_type;
+extern int ivox_capacity;
 extern state_input state_in;
 extern state_output state_out;
 extern std::string lid_topic, imu_topic;
+extern int lidar_qos_depth, imu_qos_depth;
+extern bool sensor_qos_reliable;
 extern bool prop_at_freq_of_imu, check_satu, con_frame, cut_frame;
 extern bool use_imu_as_input, space_down_sample;
 extern bool extrinsic_est_en, publish_odometry_without_downsample;
@@ -60,12 +62,42 @@ extern int    lidar_type, pcd_save_interval;
 extern std::vector<double> gravity_init, gravity;
 extern bool   runtime_pos_log, pcd_save_en, path_en;
 extern bool   scan_pub_en, scan_body_pub_en;
+extern int    path_publish_interval, path_max_poses;
 extern shared_ptr<Preprocess> p_pre;
 extern shared_ptr<ImuProcess> p_imu;
 extern bool is_first_frame;
+extern bool batch_information_update;
 extern bool   batch_omp;      // batch-LIO: OpenMP on per-point KNN+plane-fit loop
+extern int    batch_omp_threads;    // <=0: runtime default (capped); otherwise explicit team size
+extern int    batch_omp_min_points; // do not create an OpenMP team below this batch size
 extern double batch_dt;       // batch-LIO: batch time-window length [s]; <=0 => point-wise
 extern bool   batch_deskew;   // batch-LIO: intra-window de-skew on/off (ablation toggle)
+
+extern bool   profiling_enable;          // per-stage profiler on/off
+extern int    profiling_report_interval; // print every N frames
+
+// selectable measurement-map backend. original_cpu remains the default.
+extern std::string map_backend;
+extern float representative_map_resolution;
+extern int representative_max_points_per_voxel;
+extern int representative_map_capacity;
+extern int representative_nearby_type;
+extern int representative_prune_interval;
+extern double representative_max_range;
+extern double representative_prune_radius;
+extern bool representative_preexpand_neighborhoods;
+extern bool representative_verify_preexpanded;
+extern bool representative_adaptive_density;
+extern int representative_min_points_per_voxel;
+extern double representative_density_near_range;
+extern double representative_density_far_range;
+extern bool adaptive_residual_threshold_enabled;
+extern double adaptive_residual_initial;
+extern double adaptive_residual_min;
+extern double adaptive_residual_max;
+extern double adaptive_residual_sigma;
+extern double adaptive_residual_ema_alpha;
+extern double robust_cauchy_scale;
 
 extern std::vector<double> extrinT;
 extern std::vector<double> extrinR;
@@ -80,7 +112,7 @@ extern MeasureGroup Measures;
 
 extern ofstream fout_out, fout_imu_pbp;
 void readParameters(rclcpp::Node::SharedPtr n);
-void open_file();
+void open_file(const std::string& directory);
 Eigen::Matrix<double, 3, 1> SO3ToEuler(const SO3 &orient);
 void reset_cov(Eigen::Matrix<double, 24, 24> & P_init);
 void reset_cov_output(Eigen::Matrix<double, 30, 30> & P_init_output);

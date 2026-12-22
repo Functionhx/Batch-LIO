@@ -8,6 +8,7 @@
 #include <Eigen/Core>
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
+#include <cstdint>
 
 /// alias for eigen
 using Vec2i = Eigen::Vector2i;
@@ -59,20 +60,28 @@ inline bool less_vec<2>::operator()(const Eigen::Matrix<int, 2, 1>& v1, const Ei
 
 template <>
 inline bool less_vec<3>::operator()(const Eigen::Matrix<int, 3, 1>& v1, const Eigen::Matrix<int, 3, 1>& v2) const {
-    return v1[0] < v2[0] || (v1[0] == v2[0] && v1[1] < v2[1]) && (v1[0] == v2[0] && v1[1] == v2[1] && v1[2] < v2[2]);
+    return v1[0] < v2[0] ||
+           (v1[0] == v2[0] &&
+            (v1[1] < v2[1] || (v1[1] == v2[1] && v1[2] < v2[2])));
 }
 
 /// vec 2 hash
 /// @see Optimized Spatial Hashing for Collision Detection of Deformable Objects, Matthias Teschner et. al., VMV 2003
 template <>
 inline size_t hash_vec<2>::operator()(const Eigen::Matrix<int, 2, 1>& v) const {
-    return size_t(((v[0]) * 73856093) ^ ((v[1]) * 471943)) % 10000000;
+    const std::uint32_t x = static_cast<std::uint32_t>(v[0]);
+    const std::uint32_t y = static_cast<std::uint32_t>(v[1]);
+    return static_cast<size_t>((x * 73856093U) ^ (y * 471943U)) % 10000000U;
 }
 
 /// vec 3 hash
 template <>
 inline size_t hash_vec<3>::operator()(const Eigen::Matrix<int, 3, 1>& v) const {
-    return size_t(((v[0]) * 73856093) ^ ((v[1]) * 471943) ^ ((v[2]) * 83492791)) % 10000000;
+    const std::uint32_t x = static_cast<std::uint32_t>(v[0]);
+    const std::uint32_t y = static_cast<std::uint32_t>(v[1]);
+    const std::uint32_t z = static_cast<std::uint32_t>(v[2]);
+    return static_cast<size_t>((x * 73856093U) ^ (y * 471943U) ^ (z * 83492791U)) %
+           10000000U;
 }
 
 // constexpr auto less_vec2i = [](const Vec2i& v1, const Vec2i& v2) {

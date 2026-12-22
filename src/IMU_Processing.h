@@ -18,11 +18,12 @@
 #include <tf2_ros/transform_broadcaster.hpp>
 #include <pcl_conversions/pcl_conversions.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
+#include <batch_lio/gravity_alignment.h>
 
 /// *************Preconfiguration
 
 #define MAX_INI_COUNT (100)
-const bool time_list(PointType &x, PointType &y); // {return (x.curvature < y.curvature);};
+bool time_list(const PointType &x, const PointType &y);
 
 /// *************IMU Process and undistortion
 class ImuProcess
@@ -37,7 +38,7 @@ class ImuProcess
   void Process(const MeasureGroup &meas, PointCloudXYZI::Ptr pcl_un_);
   void set_gyr_cov(const V3D &scaler);
   void set_acc_cov(const V3D &scaler);
-  void Set_init(Eigen::Vector3d &tmp_gravity, Eigen::Matrix3d &rot);
+  bool Set_init(const Eigen::Vector3d &tmp_gravity, Eigen::Matrix3d &rot) const;
 
   MD(12, 12) state_cov = MD(12, 12)::Identity();
   int    lidar_type;
@@ -54,5 +55,5 @@ class ImuProcess
  private:
   void IMU_init(const MeasureGroup &meas, int &N);
   V3D mean_gyr;
-  int init_iter_num = 1;
+  int init_iter_num = 0;
 };

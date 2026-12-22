@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Docker build and de-skew tests
+    name: Docker build and CPU tests
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

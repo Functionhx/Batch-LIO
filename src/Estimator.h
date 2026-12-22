@@ -10,7 +10,7 @@
 // #include <ikd-Tree/ikd_Tree.h>
 #include <pcl/io/pcd_io.h>
 #include <unordered_set>
-#include <vector>
+#include <cstdint>
 
 extern PointCloudXYZI::Ptr normvec; //(new PointCloudXYZI(100000, 1));
 extern std::vector<int> time_seq;
@@ -20,7 +20,7 @@ extern std::vector<V3D> pbody_list;
 extern std::vector<PointVector> Nearest_Points; 
 extern std::shared_ptr<IVoxType> ivox_;                    // localmap in ivox
 extern std::vector<float> pointSearchSqDis;
-extern std::vector<unsigned char> point_selected_surf;
+extern std::vector<std::uint8_t> point_selected_surf;
 extern std::vector<M3D> crossmat_list;
 extern int effct_feat_num;
 extern int k;
@@ -58,5 +58,12 @@ void h_model_output(state_output &s, Eigen::Matrix3d cov_p, Eigen::Matrix3d cov_
 void h_model_IMU_output(state_output &s, esekfom::dyn_share_modified<double> &ekfom_data);
 
 void pointBodyToWorld(PointType const * const pi, PointType * const po);
+
+// Only the selected CPU map receives insertions.
+bool InitializeMeasurementMapBackend();
+void ResetMeasurementMapBackend();
+void AddPointsToMapBackends(const PointVector& points);
+std::string MeasurementMapBackendDescription();
+std::string MeasurementMapBackendRuntimeStats();
 
 #endif
